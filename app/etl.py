@@ -117,12 +117,16 @@ MAX_PRICE = Decimal("9999999999.99")
 SELECT_PARTNER_TYPES_SQL = "SELECT partner_type_id, name FROM partner_types"
 SELECT_PRODUCT_TYPES_SQL = "SELECT product_type_id, name FROM product_types"
 TRUNCATE_SQL = "TRUNCATE sales_history, products, partners RESTART IDENTITY"
-COPY_PARTNERS_SQL = (
-    "COPY partners (partner_id, partner_type_id, name, inn, director_name, phone, email, "
-    "address, rating) FROM STDIN"
-)
-COPY_PRODUCTS_SQL = "COPY products (product_id, product_type_id, name, price) FROM STDIN"
-COPY_SALES_SQL = "COPY sales_history (partner_id, product_id, quantity, sale_date) FROM STDIN"
+COPY_SQL = {
+    "partners": (
+        "COPY partners (partner_id, partner_type_id, name, inn, director_name, phone, email, "
+        "address, rating) FROM STDIN"
+    ),
+    "products": "COPY products (product_id, product_type_id, name, price) FROM STDIN",
+    "sales_history": (
+        "COPY sales_history (partner_id, product_id, quantity, sale_date) FROM STDIN"
+    ),
+}
 SELECT_MAX_PARTNER_ID_SQL = "SELECT COALESCE(MAX(partner_id), 0) AS max_id FROM partners"
 SELECT_MAX_PRODUCT_ID_SQL = "SELECT COALESCE(MAX(product_id), 0) AS max_id FROM products"
 # Идентификаторы вставлены явно (id из файла), поэтому счётчики нужно подвинуть вручную.
@@ -503,12 +507,13 @@ def clean_sales(
 
 
 # --- Загрузка ------------------------------------------------------------------------------
-def load_type_ids(connection: psycopg.Connection, sql: str, id_column: str) -> dict[str, int]:
-    return {row["name"].casefold(): row[id_column] for row in connection.execute(sql).fetchall()}
+def type_ids_by_name(rows: list[dict[str, Any]], id_column: str) -> dict[str, int]:
+    return {row["name"].casefold(): row[id_column] for row in rows}
 
 
-def copy_rows(connection: psycopg.Connection, copy_sql: str, rows: list[tuple]) -> None:
-    with connection.cursor() as cursor, cursor.copy(copy_sql) as copy:
+def copy_rows(connection: psycopg.Connection, table: str, rows: list[tuple]) -> None:
+    """Загрузить строки командой COPY; текст команды берётся из словаря COPY_SQL."""
+    with connection.cursor() as cursor, cursor.copy(COPY_SQL[table]) as copy:
         for row in rows:
             copy.write_row(row)
 
@@ -535,8 +540,10 @@ def run_import(
     with session(dsn) as connection:
         if replace:
             connection.execute(TRUNCATE_SQL)
-        partner_type_ids = load_type_ids(connection, SELECT_PARTNER_TYPES_SQL, "partner_type_id")
-        product_type_ids = load_type_ids(connection, SELECT_PRODUCT_TYPES_SQL, "product_type_id")
+        partner_types = connection.execute(SELECT_PARTNER_TYPES_SQL).fetchall()
+        partner_type_ids = type_ids_by_name(partner_types, "partner_type_id")
+        product_types = connection.execute(SELECT_PRODUCT_TYPES_SQL).fetchall()
+        product_type_ids = type_ids_by_name(product_types, "product_type_id")
         partners = clean_partners(partner_rows, partner_map, partner_type_ids)
         products = clean_products(product_rows, product_map, product_type_ids)
         max_partner_id = connection.execute(SELECT_MAX_PARTNER_ID_SQL).fetchone()["max_id"]
@@ -546,9 +553,9 @@ def run_import(
         sales = clean_sales(sales_rows, sales_map, partners.rows, products.rows)
         report = EtlReport([partners, products, sales])
         try:
-            copy_rows(connection, COPY_PARTNERS_SQL, partner_copy_rows(partners.rows))
-            copy_rows(connection, COPY_PRODUCTS_SQL, product_copy_rows(products.rows))
-            copy_rows(connection, COPY_SALES_SQL, sales_copy_rows(sales.rows))
+            copy_rows(connection, "partners", partner_copy_rows(partners.rows))
+            copy_rows(connection, "products", product_copy_rows(products.rows))
+            copy_rows(connection, "sales_history", sales_copy_rows(sales.rows))
         except psycopg.errors.IntegrityError as error:
             logger.error("Импорт отменён, база не изменена: %s", str(error).strip())
             raise EtlError(

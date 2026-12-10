@@ -105,3 +105,24 @@ def isolated_log(tmp_path):
     for handler in list(logging.getLogger("app").handlers):
         logging.getLogger("app").removeHandler(handler)
         handler.close()
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    """Одно приложение Qt на весь прогон (платформа offscreen: окна на экран не выводятся)."""
+    from PySide6.QtWidgets import QApplication
+
+    from app.ui.style import apply_style
+
+    application = QApplication.instance() or QApplication([])
+    apply_style(application)
+    yield application
+
+
+@pytest.fixture
+def messages(qapp):
+    """Подменяет QMessageBox.exec и записывает все показанные сообщения."""
+    from app.ui.testing import MessageRecorder
+
+    with MessageRecorder() as recorder:
+        yield recorder
