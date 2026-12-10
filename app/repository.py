@@ -11,6 +11,7 @@ from typing import Any
 from psycopg import errors
 
 from app.db import (
+    DataIntegrityError,
     DuplicatePartnerError,
     PartnerHasSalesError,
     PartnerNotFoundError,
@@ -193,7 +194,7 @@ def translate_integrity_error(error: errors.IntegrityError, partner_id: int | No
         logger.warning("Партнёр не сохранён (id=%s): дубликат поля %s", partner_id, field)
         return DuplicatePartnerError(field, message)
     logger.error("Партнёр не сохранён (id=%s): нарушено ограничение %s", partner_id, constraint)
-    return PartnerNotFoundError(
+    return DataIntegrityError(
         "Данные не сохранены: нарушено ограничение целостности базы. "
         "Проверьте значения полей и повторите попытку."
     )
@@ -232,7 +233,7 @@ def delete_partner(partner_id: int, dsn: str | None = None) -> None:
     with session(dsn) as connection:
         try:
             cursor = connection.execute(DELETE_PARTNER_SQL, (partner_id,))
-        except errors.ForeignKeyViolation as error:
+        except (errors.ForeignKeyViolation, errors.RestrictViolation) as error:
             logger.warning("Удаление партнёра id=%s отклонено: есть история продаж", partner_id)
             raise PartnerHasSalesError(
                 "Партнёра нельзя удалить: за ним числится история продаж. "

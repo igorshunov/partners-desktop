@@ -38,6 +38,10 @@ class PartnerHasSalesError(DatabaseError):
     """Партнёра нельзя удалить: на него ссылается история продаж."""
 
 
+class DataIntegrityError(DatabaseError):
+    """Данные нарушают ограничение базы (формат ИНН, ссылка на несуществующий тип и т. п.)."""
+
+
 class PartnerNotFoundError(DatabaseError):
     """Партнёр не найден: запись удалена другим пользователем или идентификатор неверен."""
 

@@ -18,7 +18,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import psycopg  # noqa: E402
 from psycopg.rows import dict_row  # noqa: E402
 from PySide6.QtCore import QByteArray, QMarginsF, QRectF, QSizeF  # noqa: E402
-from PySide6.QtGui import QColor, QGuiApplication, QImage, QPageSize, QPainter, QPdfWriter  # noqa: E402
+from PySide6.QtGui import (  # noqa: E402
+    QColor,
+    QGuiApplication,
+    QImage,
+    QPageSize,
+    QPainter,
+    QPdfWriter,
+)
 from PySide6.QtSvg import QSvgRenderer  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -78,9 +85,7 @@ FONT = "Helvetica Neue, Arial, sans-serif"
 
 PALETTE = {
     "header": "#2F4B7C",
-    "header_text": "#FFFFFF",
-    "border": "#2F4B7C",
-    "fill": "#FFFFFF",
+    "white": "#FFFFFF",
     "stripe": "#F2F5FA",
     "text": "#1F2937",
     "muted": "#6B7280",
@@ -91,6 +96,26 @@ PALETTE = {
 }
 
 
+def svg_text(x, y, content, size=13, color="text", weight="normal", anchor="start"):
+    return (
+        f'<text x="{x}" y="{y}" font-size="{size}" font-weight="{weight}" '
+        f'text-anchor="{anchor}" fill="{PALETTE[color]}" font-family="{FONT}">'
+        f"{escape(str(content))}</text>"
+    )
+
+
+def svg_line(x1, y1, x2, y2, color="line"):
+    return (
+        f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" '
+        f'stroke="{PALETTE[color]}" stroke-width="1.6"/>'
+    )
+
+
+def svg_path(points, color="line"):
+    path = " L ".join(f"{x} {y}" for x, y in points)
+    return f'<path d="M {path}" stroke="{PALETTE[color]}" stroke-width="1.6" fill="none"/>'
+
+
 def load_schema(dsn: str) -> tuple[dict, list[dict]]:
     """Прочитать из каталога таблицы со столбцами и список ограничений."""
     with psycopg.connect(dsn, row_factory=dict_row) as connection:
@@ -99,9 +124,12 @@ def load_schema(dsn: str) -> tuple[dict, list[dict]]:
     tables: dict[str, dict] = {}
     for row in column_rows:
         table = tables.setdefault(row["table_name"], {"columns": [], "pk": set(), "uq": set()})
-        table["columns"].append(
-            {"name": row["column_name"], "type": short_type(row["data_type"]), "not_null": row["not_null"]}
-        )
+        column = {
+            "name": row["column_name"],
+            "type": short_type(row["data_type"]),
+            "not_null": row["not_null"],
+        }
+        table["columns"].append(column)
     foreign_keys = []
     for row in constraint_rows:
         table = tables[row["table_name"]]
@@ -126,7 +154,7 @@ def short_type(data_type: str) -> str:
     value = data_type.replace("character varying", "VARCHAR").replace("integer", "INT")
     value = value.replace("numeric", "DECIMAL").replace("timestamp without time zone", "TIMESTAMP")
     value = re.sub(r"\s+", "", value) if "DECIMAL" in value else value
-    return value.upper() if not value.startswith(("VARCHAR", "DECIMAL")) else value
+    return value if value.startswith(("VARCHAR", "DECIMAL")) else value.upper()
 
 
 def box_geometry(tables: dict) -> dict[str, dict]:
@@ -141,189 +169,151 @@ def box_geometry(tables: dict) -> dict[str, dict]:
             used.add(cell)
         x = MARGIN + cell[0] * (BOX_WIDTH + COLUMN_GAP)
         y = ROW_TOP[cell[1]]
-        height = HEADER_HEIGHT + ROW_HEIGHT * len(table["columns"]) + 8
         row_centers = {
             column["name"]: y + HEADER_HEIGHT + ROW_HEIGHT * index + ROW_HEIGHT / 2
             for index, column in enumerate(table["columns"])
         }
+        height = HEADER_HEIGHT + ROW_HEIGHT * len(table["columns"]) + 8
         geometry[name] = {"x": x, "y": y, "height": height, "rows": row_centers}
     return geometry
 
 
-def crow_foot(x: float, y: float, direction: int) -> str:
+def crow_foot(x, y, direction):
     """Знак «много» на горизонтальном конце связи; direction=+1 — линия уходит вправо от x."""
     tip = x + direction * FOOT_LENGTH
-    return "".join(
-        f'<line x1="{tip}" y1="{y}" x2="{x}" y2="{y + offset}" stroke="{PALETTE["line"]}" stroke-width="1.6"/>'
-        for offset in (-8, 0, 8)
-    )
+    return "".join(svg_line(tip, y, x, y + offset) for offset in (-8, 0, 8))
 
 
-def one_bars(x: float, y: float, direction: int) -> str:
+def one_bars(x, y, direction):
     """Знак «один» (двойная черта) на горизонтальном конце связи."""
-    bars = []
-    for distance in (8, 14):
-        bx = x + direction * distance
-        bars.append(
-            f'<line x1="{bx}" y1="{y - 8}" x2="{bx}" y2="{y + 8}" stroke="{PALETTE["line"]}" stroke-width="1.6"/>'
-        )
-    return "".join(bars)
+    return "".join(svg_line(x + direction * d, y - 8, x + direction * d, y + 8) for d in (8, 14))
 
 
-def vertical_marks(x: float, child_edge: float, child_dir: int, parent_edge: float) -> str:
+def vertical_marks(x, child_edge, child_dir, parent_edge):
     """Знаки на вертикальной связи: «много» у дочерней таблицы, «один» у родительской."""
-    color = PALETTE["line"]
-    foot = "".join(
-        f'<line x1="{x}" y1="{child_edge + child_dir * FOOT_LENGTH}" x2="{x + offset}" '
-        f'y2="{child_edge}" stroke="{color}" stroke-width="1.6"/>'
-        for offset in (-8, 0, 8)
-    )
+    tip = child_edge + child_dir * FOOT_LENGTH
+    foot = "".join(svg_line(x, tip, x + offset, child_edge) for offset in (-8, 0, 8))
     bars = "".join(
-        f'<line x1="{x - 8}" y1="{parent_edge - child_dir * distance}" x2="{x + 8}" '
-        f'y2="{parent_edge - child_dir * distance}" stroke="{color}" stroke-width="1.6"/>'
-        for distance in (8, 14)
+        svg_line(x - 8, parent_edge - child_dir * d, x + 8, parent_edge - child_dir * d)
+        for d in (8, 14)
     )
     return foot + bars
 
 
-def relationship_svg(fk: dict, geometry: dict) -> str:
+def relationship_svg(fk, geometry):
     """Ломаная линия связи «один ко многим» между родительской и дочерней таблицей."""
     parent, child = geometry[fk["parent"]], geometry[fk["child"]]
-    stroke = f'stroke="{PALETTE["line"]}" stroke-width="1.6" fill="none"'
-    label_style = f'font-size="11" fill="{PALETTE["muted"]}" font-family="{FONT}"'
+    column_name = fk["child_column"]
     if abs(parent["x"] - child["x"]) < 1:
         line_x = child["x"] + BOX_WIDTH - 60
         child_above = child["y"] < parent["y"]
         child_edge = child["y"] + child["height"] if child_above else child["y"]
         parent_edge = parent["y"] if child_above else parent["y"] + parent["height"]
-        child_dir = 1 if child_above else -1
-        label_y = (child_edge + parent_edge) / 2
         return (
-            f'<path d="M {line_x} {child_edge} L {line_x} {parent_edge}" {stroke}/>'
-            + vertical_marks(line_x, child_edge, child_dir, parent_edge)
-            + f'<text x="{line_x + 8}" y="{label_y}" {label_style}>{escape(fk["child_column"])}</text>'
+            svg_path([(line_x, child_edge), (line_x, parent_edge)])
+            + vertical_marks(line_x, child_edge, 1 if child_above else -1, parent_edge)
+            + svg_text(line_x + 8, (child_edge + parent_edge) / 2, column_name, 11, "muted")
         )
     parent_y = parent["rows"][fk["parent_column"]]
     child_y = child["rows"][fk["child_column"]]
     if parent["x"] < child["x"]:
-        start_x, end_x = parent["x"] + BOX_WIDTH, child["x"]
-        start_dir, end_dir = 1, -1
+        start_x, end_x, start_dir, end_dir = parent["x"] + BOX_WIDTH, child["x"], 1, -1
     else:
-        start_x, end_x = parent["x"], child["x"] + BOX_WIDTH
-        start_dir, end_dir = -1, 1
+        start_x, end_x, start_dir, end_dir = parent["x"], child["x"] + BOX_WIDTH, -1, 1
     middle_x = (start_x + end_x) / 2
-    path = (
-        f'<path d="M {start_x} {parent_y} L {middle_x} {parent_y} '
-        f'L {middle_x} {child_y} L {end_x} {child_y}" {stroke}/>'
+    path = svg_path(
+        [(start_x, parent_y), (middle_x, parent_y), (middle_x, child_y), (end_x, child_y)]
     )
     marks = one_bars(start_x, parent_y, start_dir) + crow_foot(end_x, child_y, end_dir)
-    label = (
-        f'<text x="{middle_x}" y="{min(parent_y, child_y) - 6}" text-anchor="middle" '
-        f'{label_style}>{escape(fk["child_column"])}</text>'
-    )
+    label_y = min(parent_y, child_y) - 6
+    label = svg_text(middle_x, label_y, column_name, 11, "muted", anchor="middle")
     return path + marks + label
 
 
-def table_svg(name: str, table: dict, box: dict, foreign_columns: set[str]) -> str:
-    x, y, height = box["x"], box["y"], box["height"]
+def table_svg(name, table, box, foreign_columns):
+    x, y = box["x"], box["y"]
+    right = x + BOX_WIDTH
     parts = [
-        f'<rect x="{x}" y="{y}" width="{BOX_WIDTH}" height="{height}" rx="6" '
-        f'fill="{PALETTE["fill"]}" stroke="{PALETTE["border"]}" stroke-width="1.6"/>',
+        f'<rect x="{x}" y="{y}" width="{BOX_WIDTH}" height="{box["height"]}" rx="6" '
+        f'fill="{PALETTE["white"]}" stroke="{PALETTE["header"]}" stroke-width="1.6"/>',
         f'<path d="M {x} {y + HEADER_HEIGHT} L {x} {y + 6} Q {x} {y} {x + 6} {y} '
-        f'L {x + BOX_WIDTH - 6} {y} Q {x + BOX_WIDTH} {y} {x + BOX_WIDTH} {y + 6} '
-        f'L {x + BOX_WIDTH} {y + HEADER_HEIGHT} Z" fill="{PALETTE["header"]}"/>',
-        f'<text x="{x + BOX_WIDTH / 2}" y="{y + 23}" font-size="15" font-weight="bold" '
-        f'text-anchor="middle" fill="{PALETTE["header_text"]}" font-family="{FONT}">{escape(name)}</text>',
+        f"L {right - 6} {y} Q {right} {y} {right} {y + 6} L {right} {y + HEADER_HEIGHT} Z"
+        f'" fill="{PALETTE["header"]}"/>',
+        svg_text(x + BOX_WIDTH / 2, y + 23, name, 15, "white", "bold", "middle"),
     ]
     for index, column in enumerate(table["columns"]):
         row_y = y + HEADER_HEIGHT + ROW_HEIGHT * index
-        center = row_y + ROW_HEIGHT / 2 + 4
+        baseline = row_y + ROW_HEIGHT / 2 + 4
         if index % 2 == 1:
             parts.append(
-                f'<rect x="{x + 1}" y="{row_y}" width="{BOX_WIDTH - 2}" height="{ROW_HEIGHT}" fill="{PALETTE["stripe"]}"/>'
+                f'<rect x="{x + 1}" y="{row_y}" width="{BOX_WIDTH - 2}" height="{ROW_HEIGHT}" '
+                f'fill="{PALETTE["stripe"]}"/>'
             )
-        marker, color = "", PALETTE["text"]
-        if column["name"] in table["pk"]:
-            marker, color = "PK", PALETTE["pk"]
-        elif column["name"] in foreign_columns:
-            marker, color = "FK", PALETTE["fk"]
-        elif column["name"] in table["uq"]:
-            marker, color = "UQ", PALETTE["uq"]
-        if marker:
-            parts.append(
-                f'<text x="{x + 10}" y="{center}" font-size="11" font-weight="bold" fill="{color}" font-family="{FONT}">{marker}</text>'
-            )
-        if column["name"] in table["uq"] and marker != "UQ":
-            parts.append(
-                f'<text x="{x + 34}" y="{center}" font-size="9" fill="{PALETTE["uq"]}" font-family="{FONT}">UQ</text>'
-            )
-        dot = "●" if column["not_null"] else "○"
-        parts.append(
-            f'<text x="{x + 46}" y="{center}" font-size="12" fill="{PALETTE["muted"]}" font-family="{FONT}">{dot}</text>'
-        )
-        parts.append(
-            f'<text x="{x + 62}" y="{center}" font-size="13" fill="{PALETTE["text"]}" font-family="{FONT}">{escape(column["name"])}</text>'
-        )
-        parts.append(
-            f'<text x="{x + BOX_WIDTH - 10}" y="{center}" font-size="12" text-anchor="end" fill="{PALETTE["muted"]}" font-family="{FONT}">{escape(column["type"])}</text>'
-        )
+        column_name = column["name"]
+        if column_name in table["pk"]:
+            parts.append(svg_text(x + 10, baseline, "PK", 11, "pk", "bold"))
+        elif column_name in foreign_columns:
+            parts.append(svg_text(x + 10, baseline, "FK", 11, "fk", "bold"))
+        elif column_name in table["uq"]:
+            parts.append(svg_text(x + 10, baseline, "UQ", 11, "uq", "bold"))
+        mark = "●" if column["not_null"] else "○"
+        parts.append(svg_text(x + 46, baseline, mark, 12, "muted"))
+        parts.append(svg_text(x + 62, baseline, column_name))
+        parts.append(svg_text(right - 10, baseline, column["type"], 12, "muted", anchor="end"))
     return "".join(parts)
 
 
-def legend_svg(x: float, y: float) -> str:
+def legend_svg(x, y):
     items = [
-        ("PK", PALETTE["pk"], "первичный ключ"),
-        ("FK", PALETTE["fk"], "внешний ключ (ON DELETE RESTRICT)"),
-        ("UQ", PALETTE["uq"], "уникальное значение (UNIQUE)"),
-        ("●", PALETTE["muted"], "NOT NULL (значение обязательно)"),
-        ("○", PALETTE["muted"], "значение может быть пустым"),
+        ("PK", "pk", "первичный ключ"),
+        ("FK", "fk", "внешний ключ (ON DELETE RESTRICT)"),
+        ("UQ", "uq", "уникальное значение (UNIQUE)"),
+        ("●", "muted", "NOT NULL (значение обязательно)"),
+        ("○", "muted", "значение может быть пустым"),
     ]
+    height = 46 + 22 * len(items) + 38
     parts = [
-        f'<rect x="{x}" y="{y}" width="{BOX_WIDTH}" height="{46 + 22 * len(items) + 38}" rx="6" fill="#FFFFFF" stroke="{PALETTE["muted"]}" stroke-dasharray="5 4"/>',
-        f'<text x="{x + 12}" y="{y + 22}" font-size="13" font-weight="bold" fill="{PALETTE["text"]}" font-family="{FONT}">Обозначения</text>',
+        f'<rect x="{x}" y="{y}" width="{BOX_WIDTH}" height="{height}" rx="6" fill="#FFFFFF" '
+        f'stroke="{PALETTE["muted"]}" stroke-dasharray="5 4"/>',
+        svg_text(x + 12, y + 22, "Обозначения", 13, weight="bold"),
     ]
     for index, (mark, color, text) in enumerate(items):
         row = y + 46 + 22 * index
-        parts.append(
-            f'<text x="{x + 12}" y="{row}" font-size="12" font-weight="bold" fill="{color}" font-family="{FONT}">{mark}</text>'
-        )
-        parts.append(
-            f'<text x="{x + 44}" y="{row}" font-size="12" fill="{PALETTE["text"]}" font-family="{FONT}">{escape(text)}</text>'
-        )
+        parts.append(svg_text(x + 12, row, mark, 12, color, "bold"))
+        parts.append(svg_text(x + 44, row, text, 12))
     base = y + 46 + 22 * len(items) + 6
     parts.append(one_bars(x + 24, base, 1))
-    parts.append(f'<line x1="{x + 24}" y1="{base}" x2="{x + 120}" y2="{base}" stroke="{PALETTE["line"]}" stroke-width="1.6"/>')
+    parts.append(svg_line(x + 24, base, x + 120, base))
     parts.append(crow_foot(x + 120, base, -1))
-    parts.append(
-        f'<text x="{x + 134}" y="{base + 4}" font-size="12" fill="{PALETTE["text"]}" font-family="{FONT}">связь «один ко многим»</text>'
-    )
+    parts.append(svg_text(x + 134, base + 4, "связь «один ко многим»", 12))
     return "".join(parts)
 
 
-def build_svg(tables: dict, foreign_keys: list[dict]) -> tuple[str, float, float]:
+def build_svg(tables, foreign_keys):
     geometry = box_geometry(tables)
     foreign_by_table: dict[str, set[str]] = {}
     for fk in foreign_keys:
         foreign_by_table.setdefault(fk["child"], set()).add(fk["child_column"])
     width = MARGIN * 2 + 3 * BOX_WIDTH + 2 * COLUMN_GAP
     height = max(box["y"] + box["height"] for box in geometry.values()) + MARGIN
+    subtitle = (
+        "Логическая модель PostgreSQL: таблицы, ключи, ограничения. Построена по db/schema.sql."
+    )
     body = [
         f'<rect x="0" y="0" width="{width}" height="{height}" fill="#FFFFFF"/>',
-        f'<text x="{MARGIN}" y="48" font-size="22" font-weight="bold" fill="{PALETTE["text"]}" font-family="{FONT}">ER-диаграмма базы данных CRM «Партнёры» (3NF)</text>',
-        f'<text x="{MARGIN}" y="72" font-size="13" fill="{PALETTE["muted"]}" font-family="{FONT}">Логическая модель PostgreSQL: таблицы, ключи, ограничения. Построена по схеме db/schema.sql.</text>',
+        svg_text(MARGIN, 48, "ER-диаграмма базы данных CRM «Партнёры» (3NF)", 22, weight="bold"),
+        svg_text(MARGIN, 72, subtitle, 13, "muted"),
     ]
     body.extend(relationship_svg(fk, geometry) for fk in foreign_keys)
     for name, table in tables.items():
         body.append(table_svg(name, table, geometry[name], foreign_by_table.get(name, set())))
     material = geometry.get("material_types")
     if material:
-        body.append(
-            f'<text x="{material["x"]}" y="{material["y"] + material["height"] + 20}" font-size="11" '
-            f'fill="{PALETTE["muted"]}" font-family="{FONT}">Ссылок на справочник нет: его значения '
-            f'читает расчёт материалов.</text>'
-        )
-    legend_y = geometry["partner_types"]["y"] + geometry["partner_types"]["height"] + 30
-    body.append(legend_svg(MARGIN, legend_y))
+        note = "Ссылок на справочник нет: его значения читает расчёт материалов."
+        note_y = material["y"] + material["height"] + 20
+        body.append(svg_text(material["x"], note_y, note, 11, "muted"))
+    partner_types = geometry["partner_types"]
+    body.append(legend_svg(MARGIN, partner_types["y"] + partner_types["height"] + 30))
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}">' + "".join(body) + "</svg>"
@@ -331,7 +321,7 @@ def build_svg(tables: dict, foreign_keys: list[dict]) -> tuple[str, float, float
     return svg, width, height
 
 
-def write_outputs(svg: str, width: float, height: float) -> None:
+def write_outputs(svg, width, height):
     DOCS_DIR.mkdir(exist_ok=True)
     (DOCS_DIR / "er.svg").write_text(svg, encoding="utf-8")
     renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
