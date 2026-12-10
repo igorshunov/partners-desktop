@@ -14,6 +14,7 @@ from html import escape
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_LOGGING_RULES", "qt.qpa.*=false;default.warning=false")
 
 import psycopg  # noqa: E402
 from psycopg.rows import dict_row  # noqa: E402

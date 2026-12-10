@@ -7,6 +7,7 @@
 #   scripts/dev_db.sh status   показать состояние кластера
 #   scripts/dev_db.sh dsn      напечатать строку подключения для PARTNERS_DSN
 #   scripts/dev_db.sh psql     открыть psql в базе partners
+#   scripts/dev_db.sh sql ...  выполнить psql в базе partners с любыми ключами, например -f db/queries.sql
 #
 # Порт по умолчанию 55432, сокеты в /tmp, вход без пароля (trust), роль и база partners.
 # Если порт занят чужим сервером, задайте другой: PARTNERS_DB_PORT=55433 scripts/dev_db.sh start
@@ -29,11 +30,20 @@ cluster_running() {
     pg_ctl -D "$PGDATA" status >/dev/null 2>&1
 }
 
+# Если кластер уже запущен, порт берётся из его postmaster.pid (4-я строка), а не из настроек.
+adopt_running_port() {
+    if cluster_running; then
+        PORT="$(sed -n '4p' "$PGDATA/postmaster.pid")"
+        DSN="postgresql://${DB_ROLE}@127.0.0.1:${PORT}/${DB_NAME}"
+    fi
+}
+
 port_is_busy() {
     pg_isready -h 127.0.0.1 -p "$PORT" >/dev/null 2>&1
 }
 
 start_cluster() {
+    adopt_running_port
     if [ ! -f "$PGDATA/PG_VERSION" ]; then
         echo "Создаю кластер в $PGDATA"
         initdb -D "$PGDATA" -U "$DB_ROLE" --auth=trust -E UTF8 \
@@ -84,16 +94,27 @@ case "${1:-}" in
     stop) stop_cluster ;;
     reset) reset_database ;;
     status)
+        adopt_running_port
         if cluster_running; then
             echo "Кластер запущен, порт $PORT"
         else
             echo "Кластер не запущен"
         fi
         ;;
-    dsn) echo "$DSN" ;;
-    psql) exec psql -h "$SOCKET_DIR" -p "$PORT" -U "$DB_ROLE" -d "$DB_NAME" ;;
+    dsn)
+        adopt_running_port
+        echo "$DSN"
+        ;;
+    psql)
+        adopt_running_port
+        exec psql -h "$SOCKET_DIR" -p "$PORT" -U "$DB_ROLE" -d "$DB_NAME" ;;
+    sql)
+        shift
+        adopt_running_port
+        exec psql -h "$SOCKET_DIR" -p "$PORT" -U "$DB_ROLE" -d "$DB_NAME" -v ON_ERROR_STOP=1 "$@"
+        ;;
     *)
-        echo "Использование: $0 start|stop|reset|status|dsn|psql" >&2
+        echo "Использование: $0 start|stop|reset|status|dsn|psql|sql" >&2
         exit 2
         ;;
 esac

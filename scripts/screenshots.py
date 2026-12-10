@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-os.environ.setdefault("QT_LOGGING_RULES", "qt.qpa.*=false")
+os.environ.setdefault("QT_LOGGING_RULES", "qt.qpa.*=false;default.warning=false")
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
@@ -58,7 +58,7 @@ SHOTS = {
     "main": ("01-главное-окно-список-партнеров.png", (68800, 68801, 68802, 68804, 68812)),
     "main_search": ("02-главное-окно-поиск.png", (68809, 68813)),
     "add_empty": ("03-карточка-добавление-пустая.png", (68802, 68803, 68804, 68812)),
-    "add_filled": ("04-карточка-добавление-заполнена.png", (68803, 68804)),
+    "add_filled": ("04-карточка-добавление-заполнена.png", (68803, 68804, 68812)),
     "info_added": ("05-сообщение-информация-добавлен.png", (68804, 68805)),
     "main_after_add": ("06-главное-окно-после-добавления.png", (68804, 68812)),
     "edit_filled": ("07-карточка-редактирование.png", (68803, 68804, 68812)),
@@ -68,7 +68,7 @@ SHOTS = {
     "error_name_empty": ("11-ошибка-наименование-пустое.png", (68805,)),
     "error_email_empty": ("12-ошибка-email-пустой.png", (68805,)),
     "error_no_type": ("13-ошибка-тип-не-выбран.png", (68805,)),
-    "error_duplicate_inn": ("14-ошибка-дубликат-инн.png", (68804,)),
+    "error_duplicate_inn": ("14-ошибка-дубликат-инн.png", (68804, 68805)),
     "warning_unsaved": ("15-предупреждение-несохранённые-изменения.png", (68805, 68813, 68802)),
     "error_db_unavailable": ("16-ошибка-база-недоступна.png", (68805, 68813, 68801)),
     "history": ("17-история-реализации.png", (68806, 68812)),
@@ -571,6 +571,8 @@ def main() -> int:
     application = QApplication.instance() or QApplication(sys.argv)
     apply_style(application)
     base_dsn = os.environ.get("PARTNERS_DSN", DEFAULT_DSN)
+    log_target = ROOT / "app.log" if SAVE_FILES else Path(tempfile.mkdtemp()) / "app.log"
+    log_path = setup_logging(log_target, console=False)
     try:
         database = Database(base_dsn)
         database.create()
@@ -578,8 +580,6 @@ def main() -> int:
         print(f"База данных недоступна: {error}", file=sys.stderr)
         return 2
     os.environ["PARTNERS_DSN"] = database.dsn
-    log_target = ROOT / "app.log" if SAVE_FILES else Path(tempfile.mkdtemp()) / "app.log"
-    log_path = setup_logging(log_target, console=False)
     log(f"Сценарий offscreen: схема {database.schema}, журнал {log_path.name}")
     try:
         with MessageRecorder(capture_pictures=True) as recorder:

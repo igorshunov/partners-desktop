@@ -1,0 +1,43 @@
+$ psql -d schema_check -f db/schema.sql
+SET
+DROP TABLE
+DROP TABLE
+DROP TABLE
+DROP TABLE
+DROP TABLE
+DROP TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+CREATE INDEX
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+COMMENT
+
+$ psql -d schema_check -c '\dt'
+               List of tables
+ Schema |      Name      | Type  |  Owner   
+--------+----------------+-------+----------
+ public | material_types | table | partners
+ public | partner_types  | table | partners
+ public | partners       | table | partners
+ public | product_types  | table | partners
+ public | products       | table | partners
+ public | sales_history  | table | partners
+(6 rows)

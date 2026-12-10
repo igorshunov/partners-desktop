@@ -1,0 +1,50 @@
+$ uv run pytest tests/test_repository.py -v
+============================= test session starts ==============================
+platform darwin -- Python 3.12.13, pytest-9.2.0, pluggy-1.7.0 -- partners-desktop/.venv/bin/python
+rootdir: partners-desktop
+configfile: pyproject.toml
+plugins: cov-7.1.0
+collecting ... collected 40 items
+
+tests/test_repository.py::test_list_is_sorted_by_name_and_carries_discounts PASSED [  2%]
+tests/test_repository.py::test_partner_without_sales_shows_zero_and_does_not_crash PASSED [  5%]
+tests/test_repository.py::test_boundary_partners_from_the_demo_data[6-9999-0] PASSED [  7%]
+tests/test_repository.py::test_boundary_partners_from_the_demo_data[7-10000-5] PASSED [ 10%]
+tests/test_repository.py::test_boundary_partners_from_the_demo_data[4-49999-5] PASSED [ 12%]
+tests/test_repository.py::test_boundary_partners_from_the_demo_data[5-50000-10] PASSED [ 15%]
+tests/test_repository.py::test_boundary_partners_from_the_demo_data[8-299999-10] PASSED [ 17%]
+tests/test_repository.py::test_boundary_partners_from_the_demo_data[9-300000-15] PASSED [ 20%]
+tests/test_repository.py::test_partner_with_discount_contains_the_partner_data PASSED [ 22%]
+tests/test_repository.py::test_unknown_partner_gives_none PASSED         [ 25%]
+tests/test_repository.py::test_search_finds_partners_by_text[вектор-expected_ids0] PASSED [ 27%]
+tests/test_repository.py::test_search_finds_partners_by_text[ВЕКТОР-expected_ids1] PASSED [ 30%]
+tests/test_repository.py::test_search_finds_partners_by_text[5405456704-expected_ids2] PASSED [ 32%]
+tests/test_repository.py::test_search_finds_partners_by_text[ural.example-expected_ids3] PASSED [ 35%]
+tests/test_repository.py::test_search_finds_partners_by_text[Соколов-expected_ids4] PASSED [ 37%]
+tests/test_repository.py::test_search_finds_partners_by_text[(495)-expected_ids5] PASSED [ 40%]
+tests/test_repository.py::test_search_finds_partners_by_text[   -expected_ids6] PASSED [ 42%]
+tests/test_repository.py::test_search_finds_partners_by_text[-expected_ids7] PASSED [ 45%]
+tests/test_repository.py::test_search_finds_partners_by_text[None-expected_ids8] PASSED [ 47%]
+tests/test_repository.py::test_search_finds_partners_by_text[нет такого партнёра-expected_ids9] PASSED [ 50%]
+tests/test_repository.py::test_like_wildcards_in_search_are_plain_text[%] PASSED [ 52%]
+tests/test_repository.py::test_like_wildcards_in_search_are_plain_text[_] PASSED [ 55%]
+tests/test_repository.py::test_like_wildcards_in_search_are_plain_text[\] PASSED [ 57%]
+tests/test_repository.py::test_like_wildcards_in_search_are_plain_text[%%] PASSED [ 60%]
+tests/test_repository.py::test_like_wildcards_in_search_are_plain_text[_%_] PASSED [ 62%]
+tests/test_repository.py::test_like_wildcards_in_search_are_plain_text[100%] PASSED [ 65%]
+tests/test_repository.py::test_escape_like_escapes_the_three_special_characters PASSED [ 67%]
+tests/test_repository.py::test_create_update_delete_cycle PASSED         [ 70%]
+tests/test_repository.py::test_optional_fields_may_be_empty PASSED       [ 72%]
+tests/test_repository.py::test_duplicate_inn_and_email_are_reported_by_field PASSED [ 75%]
+tests/test_repository.py::test_update_of_a_vanished_partner_is_reported PASSED [ 77%]
+tests/test_repository.py::test_database_constraints_are_reported_as_integrity_errors PASSED [ 80%]
+tests/test_repository.py::test_partner_with_sales_cannot_be_deleted PASSED [ 82%]
+tests/test_repository.py::test_partner_without_sales_can_be_deleted_and_missing_one_is_reported PASSED [ 85%]
+tests/test_repository.py::test_removed_rows_do_not_break_referential_integrity PASSED [ 87%]
+tests/test_repository.py::test_history_has_product_quantity_date_and_sum PASSED [ 90%]
+tests/test_repository.py::test_history_period_limits_are_inclusive_and_optional PASSED [ 92%]
+tests/test_repository.py::test_history_of_unknown_or_silent_partner_is_empty PASSED [ 95%]
+tests/test_repository.py::test_reference_lists PASSED                    [ 97%]
+tests/test_repository.py::test_unavailable_database_raises_a_readable_error PASSED [100%]
+
+============================== 40 passed in 0.75s ==============================

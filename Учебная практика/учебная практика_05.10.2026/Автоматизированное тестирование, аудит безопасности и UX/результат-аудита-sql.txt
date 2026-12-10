@@ -1,0 +1,25 @@
+$ uv run python scripts/audit_sql.py
+| № | Файл:строка | Вызов | Константа с SQL | Параметры | Результат |
+|---|---|---|---|---|---|
+| 1 | `app/etl.py:516` | `copy()` | `COPY_SQL` | `—` | текст — константа, значений нет |
+| 2 | `app/etl.py:542` | `execute()` | `TRUNCATE_SQL` | `—` | текст — константа, значений нет |
+| 3 | `app/etl.py:543` | `execute()` | `SELECT_PARTNER_TYPES_SQL` | `—` | текст — константа, значений нет |
+| 4 | `app/etl.py:545` | `execute()` | `SELECT_PRODUCT_TYPES_SQL` | `—` | текст — константа, значений нет |
+| 5 | `app/etl.py:549` | `execute()` | `SELECT_MAX_PARTNER_ID_SQL` | `—` | текст — константа, значений нет |
+| 6 | `app/etl.py:550` | `execute()` | `SELECT_MAX_PRODUCT_ID_SQL` | `—` | текст — константа, значений нет |
+| 7 | `app/etl.py:567` | `execute()` | `RESET_SEQUENCE_SQL` | `—` | текст — константа, значений нет |
+| 8 | `app/etl.py:570` | `execute()` | `COUNT_SQL` | `—` | текст — константа, значений нет |
+| 9 | `app/materials.py:62` | `execute()` | `SELECT_COEFFICIENT_SQL` | `(product_type_id,)` | текст — константа, значения передаются параметрами |
+| 10 | `app/materials.py:65` | `execute()` | `SELECT_DEFECT_PERCENT_SQL` | `(material_type_id,)` | текст — константа, значения передаются параметрами |
+| 11 | `app/repository.py:148` | `execute()` | `LIST_PARTNERS_SQL` | `{'pattern': pattern}` | текст — константа, значения передаются параметрами |
+| 12 | `app/repository.py:155` | `execute()` | `SELECT_PARTNER_SQL` | `(partner_id,)` | текст — константа, значения передаются параметрами |
+| 13 | `app/repository.py:161` | `execute()` | `TOTAL_QUANTITY_SQL` | `(partner_id,)` | текст — константа, значения передаются параметрами |
+| 14 | `app/repository.py:207` | `execute()` | `INSERT_PARTNER_SQL` | `partner_values(data)` | текст — константа, значения передаются параметрами |
+| 15 | `app/repository.py:218` | `execute()` | `UPDATE_PARTNER_SQL` | `(*partner_values(data), partner_id)` | текст — константа, значения передаются параметрами |
+| 16 | `app/repository.py:235` | `execute()` | `DELETE_PARTNER_SQL` | `(partner_id,)` | текст — константа, значения передаются параметрами |
+| 17 | `app/repository.py:251` | `execute()` | `LIST_PARTNER_TYPES_SQL` | `—` | текст — константа, значений нет |
+| 18 | `app/repository.py:263` | `execute()` | `PARTNER_HISTORY_SQL` | `parameters` | текст — константа, значения передаются параметрами |
+| 19 | `app/repository.py:268` | `execute()` | `LIST_PRODUCT_TYPES_SQL` | `—` | текст — константа, значений нет |
+| 20 | `app/repository.py:273` | `execute()` | `LIST_MATERIAL_TYPES_SQL` | `—` | текст — константа, значений нет |
+
+Всего вызовов: 20, небезопасных: 0

@@ -6,7 +6,7 @@ readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "PySide6>=6.7",
+    "PySide6-Essentials>=6.7",
     "psycopg[binary]>=3.2",
 ]
 
@@ -24,6 +24,7 @@ package = false
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-ra"
+disable_test_id_escaping_and_forfeit_all_rights_to_community_support = true
 markers = [
     "stress: нагрузочные проверки на большом объёме данных",
 ]

@@ -1,0 +1,56 @@
+$ psql -d partners -f db/verify_cleaning.sql
+ untrimmed_partner_fields 
+--------------------------
+                        0
+(1 row)
+
+ untrimmed_product_names 
+-------------------------
+                       0
+(1 row)
+
+ sales_without_partner 
+-----------------------
+                     0
+(1 row)
+
+ sales_without_product 
+-----------------------
+                     0
+(1 row)
+
+ duplicate_partners 
+--------------------
+                  0
+(1 row)
+
+ duplicate_emails 
+------------------
+                0
+(1 row)
+
+ duplicate_sales_rows 
+----------------------
+                    0
+(1 row)
+
+ first_sale | last_sale  | first_sale_iso 
+------------+------------+----------------
+ 2025-02-12 | 2026-10-28 | 2025-02-12
+(1 row)
+
+ partner_id |       name        |       phone        |            email             
+------------+-------------------+--------------------+------------------------------
+          1 | Вектор            | +7 (495) 100-20-01 | info@vector.example.com
+          2 | Северный путь     | +7 (812) 200-30-02 | office@severput.example.com
+          3 | Орлов П. С.       | +7 (843) 300-40-03 | orlov@example.org
+          4 | Сибирский торг    | +7 (383) 400-50-04 | torg@sibtorg.example.com
+          5 | Уральские окна    | +7 (912) 345-60-05 | okna@ural.example.com
+          6 | Кубань-Опт        | +7 (861) 600-70-06 | opt@kuban.example.com
+          7 | ТехноДом          | +7 (495) 700-80-07 | sales@technodom.example.com
+          8 | Волков А. Н.      | +7 (846) 800-90-08 | volkov@example.net
+          9 | Прикамье          | +7 (342) 900-10-09 | info@prikamye.example.com
+         10 | Приволжский склад |                    | sklad@privolzhye.example.com
+         11 | Балтика-Снаб      | +7 (401) 110-20-11 | snab@baltika.example.com
+         12 | Южный берег       | +7 (863) 120-30-12 | south@bereg.example.com
+(12 rows)
