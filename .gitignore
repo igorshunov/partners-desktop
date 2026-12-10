@@ -1,0 +1,11 @@
+.devdb/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+app.log
+app.log.*
+.DS_Store
