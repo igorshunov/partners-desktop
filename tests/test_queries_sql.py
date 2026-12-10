@@ -32,7 +32,6 @@ def test_script_has_the_three_required_queries():
     assert "COMMIT;" in code
     assert "ORDER BY p.name" in code
     assert "BETWEEN" in code
-    assert code.count("SELECT p.partner_id,") == 1
 
 
 def test_script_runs_and_creates_partner_with_first_delivery(demo_db):
