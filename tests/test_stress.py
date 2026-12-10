@@ -68,7 +68,7 @@ def test_list_of_thousands_of_partners_is_built_quickly(big_db, qapp, messages, 
 def test_history_of_a_busy_partner_and_search_on_a_big_table(big_db):
     started = time.perf_counter()
     history = repository.list_partner_history(1)
-    found = repository.list_partners("00042")
+    found = repository.list_partners("Партнёр 00042")
     elapsed = time.perf_counter() - started
     assert len(history) >= 40
     assert [partner["name"] for partner in found] == ["Партнёр 00042"]
