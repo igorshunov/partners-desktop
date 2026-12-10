@@ -27,7 +27,3 @@ class HeaderBar(QFrame):
         texts.addWidget(self.title_label)
         texts.addWidget(self.subtitle_label)
         layout.addLayout(texts, 1)
-
-    def set_subtitle(self, text: str) -> None:
-        self.subtitle_label.setText(text)
-        self.subtitle_label.setVisible(bool(text))

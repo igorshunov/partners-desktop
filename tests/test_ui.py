@@ -482,3 +482,59 @@ def test_calculator_with_unavailable_database_opens_without_crash(qapp, monkeypa
     assert messages.kinds() == ["Error"]
     window.calculate_button.click()
     assert messages.kinds() == ["Error", "Error"]
+
+
+# --- Дополнительные пути ошибок ------------------------------------------------------------
+
+
+def test_history_button_without_selection_does_nothing(main_window, messages):
+    main_window.open_history_window()
+    main_window.delete_selected()
+    main_window.open_edit_window()
+    assert main_window.history_window is None
+    assert messages.messages == []
+
+
+def test_history_of_a_vanished_partner_is_not_opened(main_window, messages):
+    main_window.table.selectRow(row_of(main_window, 3))
+    repository.delete_partner(3)
+    main_window.history_button.click()
+    assert messages.kinds() == ["Error"]
+    assert main_window.table.rowCount() == 11
+
+
+def test_delete_of_a_vanished_partner_refreshes_the_list(main_window, messages):
+    main_window.table.selectRow(row_of(main_window, 3))
+    repository.delete_partner(3)
+    main_window.delete_button.click()
+    assert messages.kinds() == ["Warning", "Error"]
+    assert main_window.table.rowCount() == 11
+
+
+def test_history_window_reports_a_database_outage_on_reload(main_window, messages, monkeypatch):
+    main_window.table.selectRow(row_of(main_window, 4))
+    main_window.history_button.click()
+    window = main_window.history_window
+    monkeypatch.setenv("PARTNERS_DSN", "postgresql://partners@127.0.0.1:1/partners")
+    window.apply_button.click()
+    assert messages.kinds() == ["Error"]
+    assert "PARTNERS_DSN" in messages.last().text
+
+
+def test_missing_logo_file_gives_an_empty_pixmap(monkeypatch):
+    from app.ui import style
+
+    monkeypatch.setattr(style, "LOGO_PATH", style.RESOURCES_DIR / "no-such-logo.png")
+    assert style.load_logo().isNull()
+
+
+def test_recorder_can_capture_a_picture_of_the_message(qapp):
+    from app.ui.dialogs import show_info
+    from app.ui.testing import MessageRecorder
+
+    with MessageRecorder(capture_pictures=True) as recorder:
+        show_info(None, "Готово", "Заголовок")
+    shown = recorder.last()
+    assert (shown.kind, shown.title, shown.text) == ("Information", "Заголовок", "Готово")
+    assert shown.picture is not None
+    assert not shown.picture.isNull()

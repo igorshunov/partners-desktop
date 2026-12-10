@@ -32,11 +32,6 @@ def show_error(parent: QWidget | None, text: str, title: str = "Ошибка") -
     build_box(QMessageBox.Icon.Critical, title, text, Button.Ok, parent).exec()
 
 
-def show_warning(parent: QWidget | None, text: str, title: str = "Предупреждение") -> None:
-    """Окно с восклицательным знаком."""
-    build_box(QMessageBox.Icon.Warning, title, text, Button.Ok, parent).exec()
-
-
 def show_info(parent: QWidget | None, text: str, title: str = "Информация") -> None:
     """Окно с информационным значком: операция выполнена."""
     build_box(QMessageBox.Icon.Information, title, text, Button.Ok, parent).exec()

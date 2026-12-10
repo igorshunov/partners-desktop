@@ -472,3 +472,10 @@ def test_cli_reports_unavailable_database(monkeypatch, capsys):
     code = etl.main(["--demo", "--dsn", "postgresql://partners@127.0.0.1:1/partners"])
     assert code == 1
     assert "Не удалось подключиться" in capsys.readouterr().err
+
+
+def test_file_in_an_unknown_encoding_is_refused(tmp_path):
+    path = tmp_path / "broken.csv"
+    path.write_bytes(b"\x98\x98\x98")
+    with pytest.raises(EtlError, match="кодировку"):
+        read_table(path)
