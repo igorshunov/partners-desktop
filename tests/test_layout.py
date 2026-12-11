@@ -21,6 +21,8 @@ COPIES = (
     (59884, "schema.sql", ROOT / "db" / "schema.sql"),
     (68810, "schema.sql", ROOT / "db" / "schema.sql"),
     (59886, "queries.sql", ROOT / "db" / "queries.sql"),
+    (68809, "аудит-sql-инъекций.md", ROOT / "docs" / "sql-injection-audit.md"),
+    (68813, "аудит-sql-инъекций.md", ROOT / "docs" / "sql-injection-audit.md"),
 )
 
 

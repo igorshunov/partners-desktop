@@ -82,7 +82,7 @@ tests/test_ui.py::test_invalid_input_shows_an_error_and_saves_nothing[change7-о
 tests/test_ui.py::test_unselected_type_is_an_error PASSED                [ 41%]
 tests/test_ui.py::test_duplicate_inn_is_reported PASSED                  [ 43%]
 ...
-============================== 58 passed in 2.04s ==============================
+============================== 58 passed in 2.10s ==============================
 ```
 <!-- /вывод -->
 

@@ -98,6 +98,8 @@ def sql_proof(
 
 def clean_task_folders() -> None:
     """Удалить старые снимки и файлы результатов: после прогона в папках только свежее."""
+    for picture in (DOCS / "screenshots").glob("*.png"):
+        picture.unlink()
     for folder in all_task_folders().values():
         for path in folder.iterdir():
             if path.name in KEEP_IN_FOLDER or not path.is_file():

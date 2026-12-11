@@ -86,7 +86,7 @@ tests/test_ui.py::test_history_window_reports_a_database_outage_on_reload PASSED
 tests/test_ui.py::test_missing_logo_file_gives_an_empty_pixmap PASSED    [ 98%]
 tests/test_ui.py::test_recorder_can_capture_a_picture_of_the_message PASSED [100%]
 
-============================== 58 passed in 2.04s ==============================
+============================== 58 passed in 2.10s ==============================
 ```
 <!-- /вывод -->
 
@@ -95,7 +95,7 @@ tests/test_ui.py::test_recorder_can_capture_a_picture_of_the_message PASSED [100
 <!-- вывод: результат-сценария.txt голова=53 хвост=1 -->
 ```console
 $ uv run python scripts/screenshots.py
-Сценарий offscreen: схема scenario_9289cb27b9, журнал app.log
+Сценарий offscreen: схема scenario_432c3c49f8, журнал app.log
 Шаг 1. Главное окно: карточки партнёров по руководству по стилю
   [ок] заголовок главного окна «CRM: Реестр партнеров»
   [ок] в списке 5 карточек, как строк в таблице partners

@@ -124,7 +124,7 @@ uv run python -m app
 <!-- вывод: ../../../docs/proofs/результат-сценария.txt голова=20 хвост=1 -->
 ```console
 $ uv run python scripts/screenshots.py
-Сценарий offscreen: схема scenario_9289cb27b9, журнал app.log
+Сценарий offscreen: схема scenario_432c3c49f8, журнал app.log
 Шаг 1. Главное окно: карточки партнёров по руководству по стилю
   [ок] заголовок главного окна «CRM: Реестр партнеров»
   [ок] в списке 5 карточек, как строк в таблице partners

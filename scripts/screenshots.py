@@ -94,13 +94,13 @@ def log(text: str) -> None:
     print(text, flush=True)
 
 
-def check(condition: bool, description: str) -> None:
+def check(condition: bool, description: str, details: str = "") -> None:
     """Проверка шага сценария; провал останавливает сценарий с ненулевым кодом."""
     global checks
     checks += 1
     if not condition:
-        log(f"[ПРОВАЛ] {description}")
-        raise SystemExit(f"Проверка не пройдена: {description}")
+        log(f"[ПРОВАЛ] {description} {details}".rstrip())
+        raise SystemExit(f"Проверка не пройдена: {description} {details}".rstrip())
     log(f"  [ок] {description}")
 
 
@@ -307,6 +307,8 @@ def step_search(window: MainWindow, database: Database, recorder: MessageRecorde
     )
     window.search_edit.setText("")
     window.reload()
+    # Отложенное обновление по таймеру поиска не должно сработать в одном из следующих шагов.
+    window.search_timer.stop()
 
 
 def step_add_partner(window: MainWindow, database: Database, recorder: MessageRecorder) -> int:
@@ -497,7 +499,8 @@ def step_database_unavailable(window: MainWindow, recorder: MessageRecorder, goo
     fill_card(card, dict(NEW_PARTNER, inn="7700000555", email="offline@example.com"))
     os.environ["PARTNERS_DSN"] = BAD_DSN
     card.save_button.click()
-    check(recorder.kinds() == ["Error"], "показано окно Error")
+    shown = [(message.kind, message.text[:80]) for message in recorder.messages]
+    check(recorder.kinds() == ["Error"], "показано окно Error", f"(показано: {shown})")
     check(
         "Проверьте, что сервер PostgreSQL запущен" in recorder.last().text,
         "в тексте есть шаги: проверить сервер, PARTNERS_DSN, повторить",

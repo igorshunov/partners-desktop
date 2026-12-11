@@ -25,7 +25,7 @@ from app.ui.dialogs import (
     show_info,
 )
 from app.ui.widgets import HeaderBar
-from app.validation import ValidationError, validate_partner_form
+from app.validation import FIELD_TITLES, ValidationError, validate_partner_form
 
 logger = logging.getLogger(__name__)
 
@@ -176,7 +176,11 @@ class PartnerEditWindow(QDialog):
                 "Карточка партнёра не сохранена, поле «%s»: %s", error.field, error.message
             )
             self.mark_invalid(error.field)
-            show_error(self, error.message, "Ошибка ввода данных")
+            steps = (
+                f"\n\nЧто сделать:\n1. Исправьте поле «{FIELD_TITLES[error.field]}».\n"
+                "2. Нажмите «Сохранить» ещё раз."
+            )
+            show_error(self, error.message + steps, "Ошибка ввода данных")
             return
         try:
             if self.partner_id is None:

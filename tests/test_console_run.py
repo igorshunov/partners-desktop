@@ -17,21 +17,19 @@ def run(argv, capsys):
 
 def test_discount_table(capsys):
     text = run(["discount"], capsys)
-    assert "9999 | 0 %" in text
-    assert "10000 | 5 %" in text
-    assert "49999 | 5 %" in text
-    assert "50000 | 10 %" in text
-    assert "300000 | 15 %" in text
-    assert "нет продаж | 0 %" in text
+    assert "9999 | 0%" in text
+    assert "10000 | 5%" in text
+    assert "49999 | 5%" in text
+    assert "50000 | 10%" in text
+    assert "300000 | 15%" in text
+    assert "нет продаж | 0%" in text
 
 
 def test_partner_with_discount_for_known_and_unknown_partners(real_db, capsys):
     text = run(["partner"], capsys)
-    assert (
-        "№ 1: ООО Вектор, ИНН 7701234567, email vector@mail.ru, продано 2 шт., скидка 0 %" in text
-    )
+    assert "№ 1: ООО Вектор, ИНН 7701234567, email vector@mail.ru, продано 2 шт., скидка 0%" in text
     assert "№ 3: АО Технолоджис" in text
-    assert "продано 10 шт., скидка 0 %" in text
+    assert "продано 10 шт., скидка 0%" in text
     assert "№ 999: партнёр не найден" in text
 
 

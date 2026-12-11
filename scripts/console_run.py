@@ -15,6 +15,7 @@ from app.db import DatabaseError  # noqa: E402
 from app.discount import calculate_partner_discount  # noqa: E402
 from app.logging_setup import setup_logging  # noqa: E402
 from app.materials import calculate_material_consumption, explain_material_error  # noqa: E402
+from app.ui.formatting import format_discount  # noqa: E402
 
 BOUNDARY_VALUES = (0, 9999, 10000, 49999, 50000, 299999, 300000)
 PARTNER_IDS = (1, 3, 4, 999)
@@ -35,8 +36,8 @@ def show_discount() -> None:
     print("Скидка по общему количеству проданных штук")
     print(f"{'всего, шт.':>12} | скидка")
     for total in BOUNDARY_VALUES:
-        print(f"{total:>12} | {calculate_partner_discount(total)} %")
-    print(f"{'нет продаж':>12} | {calculate_partner_discount(None)} %")
+        print(f"{total:>12} | {format_discount(calculate_partner_discount(total))}")
+    print(f"{'нет продаж':>12} | {format_discount(calculate_partner_discount(None))}")
 
 
 def show_partner() -> None:
@@ -49,7 +50,8 @@ def show_partner() -> None:
         print(
             f"№ {partner_id}: {partner['partner_type']} {partner['name']}, "
             f"ИНН {partner['inn']}, email {partner['email']}, "
-            f"продано {partner['total_quantity']} шт., скидка {partner['discount_percent']} %"
+            f"продано {partner['total_quantity']} шт., "
+            f"скидка {format_discount(partner['discount_percent'])}"
         )
 
 

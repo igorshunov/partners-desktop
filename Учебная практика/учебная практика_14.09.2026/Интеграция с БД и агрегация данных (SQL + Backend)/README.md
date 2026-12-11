@@ -108,9 +108,9 @@ uv run python scripts/console_run.py partner
 ```console
 $ uv run python scripts/console_run.py partner
 Данные партнёра, дополненные суммой продаж и скидкой
-№ 1: ООО Вектор, ИНН 7701234567, email vector@mail.ru, продано 2 шт., скидка 0 %
-№ 3: АО Технолоджис, ИНН 5003456789, email info@techno.ru, продано 3 шт., скидка 0 %
-№ 4: ООО Альфа, ИНН 7704567890, email alpha@gmail.com, продано 10 шт., скидка 0 %
+№ 1: ООО Вектор, ИНН 7701234567, email vector@mail.ru, продано 2 шт., скидка 0%
+№ 3: АО Технолоджис, ИНН 5003456789, email info@techno.ru, продано 3 шт., скидка 0%
+№ 4: ООО Альфа, ИНН 7704567890, email alpha@gmail.com, продано 10 шт., скидка 0%
 № 999: партнёр не найден
 ```
 <!-- /вывод -->
@@ -155,7 +155,7 @@ tests/test_repository.py::test_unknown_partner_gives_none PASSED         [ 25%]
 tests/test_repository.py::test_reference_lists PASSED                    [ 97%]
 tests/test_repository.py::test_unavailable_database_raises_a_readable_error PASSED [100%]
 
-============================== 43 passed in 1.06s ==============================
+============================== 43 passed in 1.11s ==============================
 ```
 <!-- /вывод -->
 

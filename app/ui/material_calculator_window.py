@@ -19,7 +19,7 @@ from app.db import DatabaseError
 from app.materials import calculate_material_consumption, explain_material_error
 from app.ui import style
 from app.ui.dialogs import describe_database_error, show_error
-from app.ui.formatting import format_quantity
+from app.ui.formatting import format_decimal, format_quantity
 from app.ui.widgets import HeaderBar
 
 logger = logging.getLogger(__name__)
@@ -119,10 +119,10 @@ class MaterialCalculatorWindow(QDialog):
             show_error(self, describe_database_error(error), "Ошибка базы данных")
             return
         for row in product_types:
-            label = f"{row['name']} (коэффициент {row['coefficient'].normalize():f})"
+            label = f"{row['name']} (коэффициент {format_decimal(row['coefficient'])})"
             self.product_combo.addItem(label, row["product_type_id"])
         for row in material_types:
-            label = f"{row['name']} (брак {row['defect_percent'].normalize():f} %)"
+            label = f"{row['name']} (брак {format_decimal(row['defect_percent'])} %)"
             self.material_combo.addItem(label, row["material_type_id"])
 
     def calculate(self) -> None:

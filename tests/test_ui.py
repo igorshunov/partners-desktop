@@ -314,6 +314,8 @@ def test_invalid_input_shows_an_error_and_saves_nothing(main_window, messages, c
     assert messages.kinds() == ["Error"]
     assert messages.last().title == "Ошибка ввода данных"
     assert fragment in messages.last().text
+    assert "Что сделать:\n1. Исправьте поле «" in messages.last().text
+    assert "2. Нажмите «Сохранить» ещё раз." in messages.last().text
     assert card.isVisible()
     assert partners_count() == 5
 
@@ -534,6 +536,8 @@ def test_calculator_shows_the_result(calculator, messages):
     assert isinstance(calculator, MaterialCalculatorWindow)
     assert calculator.windowTitle() == "CRM: Калькулятор расхода материалов"
     assert calculator.product_combo.count() == 4
+    assert calculator.product_combo.itemText(0) == "Тип продукции 1 (коэффициент 1,2)"
+    assert calculator.material_combo.itemText(0) == "Материал 1 (брак 0,3 %)"
     calculate(calculator, "10", "2", "3")
     assert calculator.result_label.text() == "73"
     assert messages.messages == []

@@ -83,7 +83,7 @@ tests/test_ui.py::test_save_reports_a_database_outage PASSED             [ 53%]
 tests/test_ui.py::test_partner_with_sales_cannot_be_deleted PASSED       [ 55%]
 tests/test_ui.py::test_partner_without_sales_is_deleted_after_confirmation PASSED [ 56%]
 ...
-============================== 58 passed in 2.04s ==============================
+============================== 58 passed in 2.10s ==============================
 ```
 <!-- /вывод -->
 
@@ -92,7 +92,7 @@ tests/test_ui.py::test_partner_without_sales_is_deleted_after_confirmation PASSE
 <!-- вывод: результат-сценария.txt голова=53 хвост=29 -->
 ```console
 $ uv run python scripts/screenshots.py
-Сценарий offscreen: схема scenario_9289cb27b9, журнал app.log
+Сценарий offscreen: схема scenario_432c3c49f8, журнал app.log
 Шаг 1. Главное окно: карточки партнёров по руководству по стилю
   [ок] заголовок главного окна «CRM: Реестр партнеров»
   [ок] в списке 5 карточек, как строк в таблице partners

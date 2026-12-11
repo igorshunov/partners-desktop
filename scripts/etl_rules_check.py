@@ -144,11 +144,11 @@ def main() -> int:
             "продажа несуществующего партнёра отклоняется",
             "продажа 1003: партнёр 999 нет в partners_raw.csv",
             "999" in sales_text,
-            patched("resolve_partner", lambda ref, by_id, by_inn: {"partner_id": 999}),
+            patched("resolve_partner", lambda ref, by_id, by_inn: {"partner_id": int(ref)}),
             lambda: sorted(row["partner_id"] for row in cleaned(SET_B)[2].rows),
         ),
         run_check(
-            "дробный рейтинг округляется, пустой становится нулём",
+            "рейтинг: дробный округляется, пустой — ноль (без правила строки отклоняются)",
             "рейтинги 4.8, 4.2 и пустой (import_partners.csv)",
             "4.8" in ratings_text and ",\n" in ratings_text.replace("\r\n", "\n"),
             patched("parse_import_rating", lambda text: (int(text or 0), None)),

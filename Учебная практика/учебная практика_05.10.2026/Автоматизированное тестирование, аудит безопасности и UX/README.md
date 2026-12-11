@@ -48,7 +48,7 @@ Name               Stmts   Miss Branch BrPart  Cover   Missing
 app/materials.py      58      0     14      0   100%
 --------------------------------------------------------------
 TOTAL                 58      0     14      0   100%
-============================== 30 passed in 0.40s ==============================
+============================== 30 passed in 0.41s ==============================
 ```
 <!-- /вывод -->
 
@@ -112,13 +112,13 @@ plugins: cov-7.1.0
 collecting ... collected 4 items
 
 tests/test_stress.py::test_list_of_thousands_of_partners_is_built_quickly 
-СТРЕСС: партнёров 3000, продаж 150000; запрос списка 0.06 с, окно со списком 1.16 с
+СТРЕСС: партнёров 3000, продаж 150000; запрос списка 0.05 с, окно со списком 1.16 с
 PASSED
 tests/test_stress.py::test_history_of_a_busy_partner_and_search_on_a_big_table PASSED
 tests/test_stress.py::test_thousands_of_discount_and_material_calls_do_not_crash PASSED
 tests/test_stress.py::test_opening_and_closing_cards_many_times_keeps_the_window_alive PASSED
 
-============================== 4 passed in 6.01s ===============================
+============================== 4 passed in 6.61s ===============================
 ```
 <!-- /вывод -->
 
@@ -156,7 +156,7 @@ rootdir: /Users/igor/projects/college/partners-desktop
 configfile: pyproject.toml
 testpaths: tests
 plugins: cov-7.1.0
-collected 588 items
+collected 590 items
 
 tests/test_console_run.py ......                                         [  1%]
 tests/test_db.py ......                                                  [  2%]
@@ -179,19 +179,19 @@ app/models.py                             11      0   100%
 app/repository.py                        102      0   100%
 app/ui/__init__.py                         0      0   100%
 app/ui/dialogs.py                         29      0   100%
-app/ui/formatting.py                      11      0   100%
+app/ui/formatting.py                      13      0   100%
 app/ui/main_window.py                    190      0   100%
 app/ui/material_calculator_window.py     108      0   100%
 app/ui/partner_card.py                    42      0   100%
-app/ui/partner_edit_window.py            137      0   100%
+app/ui/partner_edit_window.py            138      0   100%
 app/ui/partner_history_window.py         107      0   100%
 app/ui/style.py                           56      0   100%
 app/ui/testing.py                         44      0   100%
 app/ui/widgets.py                         22      0   100%
 app/validation.py                         82      0   100%
 --------------------------------------------------------------------
-TOTAL                                   1557      0   100%
-============================= 588 passed in 17.25s =============================
+TOTAL                                   1560      0   100%
+============================= 590 passed in 17.31s =============================
 ```
 <!-- /вывод -->
 
@@ -200,7 +200,7 @@ TOTAL                                   1557      0   100%
 <!-- вывод: результат-сценария.txt голова=26 хвост=1 -->
 ```console
 $ uv run python scripts/screenshots.py
-Сценарий offscreen: схема scenario_9289cb27b9, журнал app.log
+Сценарий offscreen: схема scenario_432c3c49f8, журнал app.log
 Шаг 1. Главное окно: карточки партнёров по руководству по стилю
   [ок] заголовок главного окна «CRM: Реестр партнеров»
   [ок] в списке 5 карточек, как строк в таблице partners
