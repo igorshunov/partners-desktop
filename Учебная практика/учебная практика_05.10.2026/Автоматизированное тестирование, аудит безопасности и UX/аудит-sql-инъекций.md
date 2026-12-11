@@ -6,8 +6,8 @@
 
 ## Вывод
 
-В коде приложения (пакет `app`) найдено 20 вызовов, выполняющих SQL (`execute()` и `copy()`).
-Во всех 20 текст запроса — готовая константа, объявленная на уровне модуля; значения,
+В коде приложения (пакет `app`) найдено вызовов, выполняющих SQL: <!--n-->20<!--/n--> (`execute()` и `copy()`).
+Во всех них текст запроса — готовая константа, объявленная на уровне модуля; значения,
 которые вводит пользователь, передаются отдельным аргументом (`%s`, `%(имя)s`) и драйвер
 `psycopg` отправляет их на сервер отдельно от текста запроса. Ни f-строк, ни `+`, ни `%`,
 ни `.format()` при сборке SQL нет. Динамические части запроса (необязательный поиск и границы
@@ -30,16 +30,17 @@
 
 ## Все запросы кода с параметрами
 
+<!-- calls:start -->
 | № | Файл:строка | Вызов | Константа с SQL | Параметры | Результат |
 |---|---|---|---|---|---|
-| 1 | `app/etl.py:516` | `copy()` | `COPY_SQL` | `—` | текст — константа, значений нет |
-| 2 | `app/etl.py:542` | `execute()` | `TRUNCATE_SQL` | `—` | текст — константа, значений нет |
-| 3 | `app/etl.py:543` | `execute()` | `SELECT_PARTNER_TYPES_SQL` | `—` | текст — константа, значений нет |
-| 4 | `app/etl.py:545` | `execute()` | `SELECT_PRODUCT_TYPES_SQL` | `—` | текст — константа, значений нет |
-| 5 | `app/etl.py:549` | `execute()` | `SELECT_MAX_PARTNER_ID_SQL` | `—` | текст — константа, значений нет |
-| 6 | `app/etl.py:550` | `execute()` | `SELECT_MAX_PRODUCT_ID_SQL` | `—` | текст — константа, значений нет |
-| 7 | `app/etl.py:567` | `execute()` | `RESET_SEQUENCE_SQL` | `—` | текст — константа, значений нет |
-| 8 | `app/etl.py:570` | `execute()` | `COUNT_SQL` | `—` | текст — константа, значений нет |
+| 1 | `app/etl.py:702` | `copy()` | `COPY_SQL` | `—` | текст — константа, значений нет |
+| 2 | `app/etl.py:754` | `execute()` | `TRUNCATE_SQL` | `—` | текст — константа, значений нет |
+| 3 | `app/etl.py:755` | `execute()` | `SELECT_PARTNER_TYPES_SQL` | `—` | текст — константа, значений нет |
+| 4 | `app/etl.py:757` | `execute()` | `SELECT_MAX_PARTNER_ID_SQL` | `—` | текст — константа, значений нет |
+| 5 | `app/etl.py:758` | `execute()` | `SELECT_MAX_PRODUCT_ID_SQL` | `—` | текст — константа, значений нет |
+| 6 | `app/etl.py:759` | `execute()` | `SELECT_MAX_SALE_ID_SQL` | `—` | текст — константа, значений нет |
+| 7 | `app/etl.py:781` | `execute()` | `RESET_SEQUENCE_SQL` | `—` | текст — константа, значений нет |
+| 8 | `app/etl.py:784` | `execute()` | `COUNT_SQL` | `—` | текст — константа, значений нет |
 | 9 | `app/materials.py:62` | `execute()` | `SELECT_COEFFICIENT_SQL` | `(product_type_id,)` | текст — константа, значения передаются параметрами |
 | 10 | `app/materials.py:65` | `execute()` | `SELECT_DEFECT_PERCENT_SQL` | `(material_type_id,)` | текст — константа, значения передаются параметрами |
 | 11 | `app/repository.py:148` | `execute()` | `LIST_PARTNERS_SQL` | `{'pattern': pattern}` | текст — константа, значения передаются параметрами |
@@ -52,6 +53,7 @@
 | 18 | `app/repository.py:263` | `execute()` | `PARTNER_HISTORY_SQL` | `parameters` | текст — константа, значения передаются параметрами |
 | 19 | `app/repository.py:268` | `execute()` | `LIST_PRODUCT_TYPES_SQL` | `—` | текст — константа, значений нет |
 | 20 | `app/repository.py:273` | `execute()` | `LIST_MATERIAL_TYPES_SQL` | `—` | текст — константа, значений нет |
+<!-- calls:end -->
 
 ## Что вводит пользователь и как оно доходит до базы
 
@@ -86,6 +88,7 @@
 
 ## Тексты запросов
 
+<!-- texts:start -->
 #### `COPY_SQL`
 
 ```sql
@@ -96,7 +99,7 @@ COPY partners (partner_id, partner_type_id, name, inn, director_name, phone, ema
 COPY products (product_id, product_type_id, name, price) FROM STDIN
 
 -- sales_history
-COPY sales_history (partner_id, product_id, quantity, sale_date) FROM STDIN
+COPY sales_history (sale_id, partner_id, product_id, quantity, sale_date, amount) FROM STDIN
 ```
 
 #### `TRUNCATE_SQL`
@@ -111,12 +114,6 @@ TRUNCATE sales_history, products, partners RESTART IDENTITY
 SELECT partner_type_id, name FROM partner_types
 ```
 
-#### `SELECT_PRODUCT_TYPES_SQL`
-
-```sql
-SELECT product_type_id, name FROM product_types
-```
-
 #### `SELECT_MAX_PARTNER_ID_SQL`
 
 ```sql
@@ -129,12 +126,20 @@ SELECT COALESCE(MAX(partner_id), 0) AS max_id FROM partners
 SELECT COALESCE(MAX(product_id), 0) AS max_id FROM products
 ```
 
+#### `SELECT_MAX_SALE_ID_SQL`
+
+```sql
+SELECT COALESCE(MAX(sale_id), 0) AS max_id FROM sales_history
+```
+
 #### `RESET_SEQUENCE_SQL`
 
 ```sql
 SELECT setval(pg_get_serial_sequence('partners', 'partner_id'), (SELECT COALESCE(MAX(partner_id), 0) + 1 FROM partners), false)
 
 SELECT setval(pg_get_serial_sequence('products', 'product_id'), (SELECT COALESCE(MAX(product_id), 0) + 1 FROM products), false)
+
+SELECT setval(pg_get_serial_sequence('sales_history', 'sale_id'), (SELECT COALESCE(MAX(sale_id), 0) + 1 FROM sales_history), false)
 ```
 
 #### `COUNT_SQL`
@@ -260,7 +265,7 @@ SELECT s.sale_id,
        s.quantity,
        s.sale_date,
        pr.price,
-       s.quantity * pr.price AS sale_sum
+       s.amount AS sale_sum
 FROM sales_history AS s
 JOIN products AS pr ON pr.product_id = s.product_id
 WHERE s.partner_id = %(partner_id)s
@@ -280,3 +285,4 @@ SELECT product_type_id, name, coefficient FROM product_types ORDER BY product_ty
 ```sql
 SELECT material_type_id, name, defect_percent FROM material_types ORDER BY material_type_id
 ```
+<!-- texts:end -->

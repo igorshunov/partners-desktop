@@ -1,14 +1,14 @@
 $ uv run python scripts/audit_sql.py
 | № | Файл:строка | Вызов | Константа с SQL | Параметры | Результат |
 |---|---|---|---|---|---|
-| 1 | `app/etl.py:516` | `copy()` | `COPY_SQL` | `—` | текст — константа, значений нет |
-| 2 | `app/etl.py:542` | `execute()` | `TRUNCATE_SQL` | `—` | текст — константа, значений нет |
-| 3 | `app/etl.py:543` | `execute()` | `SELECT_PARTNER_TYPES_SQL` | `—` | текст — константа, значений нет |
-| 4 | `app/etl.py:545` | `execute()` | `SELECT_PRODUCT_TYPES_SQL` | `—` | текст — константа, значений нет |
-| 5 | `app/etl.py:549` | `execute()` | `SELECT_MAX_PARTNER_ID_SQL` | `—` | текст — константа, значений нет |
-| 6 | `app/etl.py:550` | `execute()` | `SELECT_MAX_PRODUCT_ID_SQL` | `—` | текст — константа, значений нет |
-| 7 | `app/etl.py:567` | `execute()` | `RESET_SEQUENCE_SQL` | `—` | текст — константа, значений нет |
-| 8 | `app/etl.py:570` | `execute()` | `COUNT_SQL` | `—` | текст — константа, значений нет |
+| 1 | `app/etl.py:702` | `copy()` | `COPY_SQL` | `—` | текст — константа, значений нет |
+| 2 | `app/etl.py:754` | `execute()` | `TRUNCATE_SQL` | `—` | текст — константа, значений нет |
+| 3 | `app/etl.py:755` | `execute()` | `SELECT_PARTNER_TYPES_SQL` | `—` | текст — константа, значений нет |
+| 4 | `app/etl.py:757` | `execute()` | `SELECT_MAX_PARTNER_ID_SQL` | `—` | текст — константа, значений нет |
+| 5 | `app/etl.py:758` | `execute()` | `SELECT_MAX_PRODUCT_ID_SQL` | `—` | текст — константа, значений нет |
+| 6 | `app/etl.py:759` | `execute()` | `SELECT_MAX_SALE_ID_SQL` | `—` | текст — константа, значений нет |
+| 7 | `app/etl.py:781` | `execute()` | `RESET_SEQUENCE_SQL` | `—` | текст — константа, значений нет |
+| 8 | `app/etl.py:784` | `execute()` | `COUNT_SQL` | `—` | текст — константа, значений нет |
 | 9 | `app/materials.py:62` | `execute()` | `SELECT_COEFFICIENT_SQL` | `(product_type_id,)` | текст — константа, значения передаются параметрами |
 | 10 | `app/materials.py:65` | `execute()` | `SELECT_DEFECT_PERCENT_SQL` | `(material_type_id,)` | текст — константа, значения передаются параметрами |
 | 11 | `app/repository.py:148` | `execute()` | `LIST_PARTNERS_SQL` | `{'pattern': pattern}` | текст — константа, значения передаются параметрами |

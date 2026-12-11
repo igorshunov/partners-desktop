@@ -1,0 +1,16 @@
+$ uv run pytest tests/test_stress.py -v -s
+============================= test session starts ==============================
+platform darwin -- Python 3.12.13, pytest-9.2.0, pluggy-1.7.0 -- /Users/igor/projects/college/partners-desktop/.venv/bin/python
+rootdir: /Users/igor/projects/college/partners-desktop
+configfile: pyproject.toml
+plugins: cov-7.1.0
+collecting ... collected 4 items
+
+tests/test_stress.py::test_list_of_thousands_of_partners_is_built_quickly 
+СТРЕСС: партнёров 3000, продаж 150000; запрос списка 0.05 с, окно со списком 1.17 с
+PASSED
+tests/test_stress.py::test_history_of_a_busy_partner_and_search_on_a_big_table PASSED
+tests/test_stress.py::test_thousands_of_discount_and_material_calls_do_not_crash PASSED
+tests/test_stress.py::test_opening_and_closing_cards_many_times_keeps_the_window_alive PASSED
+
+============================== 4 passed in 6.00s ===============================

@@ -1,7 +1,7 @@
 $ uv run pytest tests/test_discount.py -v --cov=app.discount --cov-branch --cov-report=term-missing
 ============================= test session starts ==============================
-platform darwin -- Python 3.12.13, pytest-9.2.0, pluggy-1.7.0 -- partners-desktop/.venv/bin/python
-rootdir: partners-desktop
+platform darwin -- Python 3.12.13, pytest-9.2.0, pluggy-1.7.0 -- /Users/igor/projects/college/partners-desktop/.venv/bin/python
+rootdir: /Users/igor/projects/college/partners-desktop
 configfile: pyproject.toml
 plugins: cov-7.1.0
 collecting ... collected 18 items
@@ -33,4 +33,4 @@ Name              Stmts   Miss Branch BrPart  Cover   Missing
 app/discount.py       8      0      6      0   100%
 -------------------------------------------------------------
 TOTAL                 8      0      6      0   100%
-============================== 18 passed in 0.04s ==============================
+============================== 18 passed in 0.03s ==============================

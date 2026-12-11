@@ -1,0 +1,52 @@
+$ psql -d partners_59885 -f db/verify_cleaning.sql
+ untrimmed_partner_fields 
+--------------------------
+                        0
+(1 row)
+
+ dirty_partner_names 
+---------------------
+                   0
+(1 row)
+
+ untrimmed_product_names 
+-------------------------
+                       0
+(1 row)
+
+ sales_without_partner 
+-----------------------
+                     0
+(1 row)
+
+ sales_without_product 
+-----------------------
+                     0
+(1 row)
+
+ duplicate_partners 
+--------------------
+                  0
+(1 row)
+
+ duplicate_emails 
+------------------
+                0
+(1 row)
+
+ duplicate_sales_rows 
+----------------------
+                    0
+(1 row)
+
+ first_sale | last_sale  | first_sale_iso 
+------------+------------+----------------
+ 2026-03-01 | 2026-03-25 | 2026-03-01
+(1 row)
+
+ partner_id | partner_type |       name        |      phone       |          email          | rating 
+------------+--------------+-------------------+------------------+-------------------------+--------
+          1 | ООО          | Логистик-Экспресс | +7 999 111 22 33 | info@logex.ru           |      5
+          2 | ИП           | Петров А.В.       |                  | petrov_delivery@mail.ru |      4
+          3 | ТК           | Быстрый Путь      | +7 812 555 44 33 | speedway@yandex.ru      |      0
+(3 rows)

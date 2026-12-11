@@ -1,0 +1,30 @@
+$ psql -d partners_59885 -f db/verify_counts.sql
+ partner_types_rows 
+--------------------
+                  7
+(1 row)
+
+ product_types_rows 
+--------------------
+                  4
+(1 row)
+
+ material_types_rows 
+---------------------
+                   4
+(1 row)
+
+ partners_rows 
+---------------
+             3
+(1 row)
+
+ products_rows 
+---------------
+             3
+(1 row)
+
+ sales_history_rows 
+--------------------
+                  4
+(1 row)

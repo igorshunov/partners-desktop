@@ -7,12 +7,15 @@ from urllib.parse import unquote
 
 import pytest
 
-from scripts.task_folders import TASKS, all_task_folders
+from app.etl import SOURCE_SETS
+from scripts.task_folders import TASKS, all_task_folders, render_text
 
 ROOT = Path(__file__).resolve().parent.parent
 LINK_PATTERN = re.compile(r"!?\[[^\]]*\]\(([^)\s]+(?:%28[^)\s]*)?)\)")
-MARKDOWN_FILES = [ROOT / "README.md", ROOT / "data" / "demo" / "README.md"]
+MARKDOWN_FILES = [ROOT / "README.md", ROOT / "data" / "README.md"]
 MARKDOWN_FILES += sorted(ROOT.glob("Учебная практика/*/*/README.md"))
+README_FILES = [ROOT / "README.md", *sorted(ROOT.glob("Учебная практика/*/*/README.md"))]
+DOCUMENTS = [*MARKDOWN_FILES, ROOT / "docs" / "sql-injection-audit.md"]
 COPIES = (
     (59883, "er.pdf", ROOT / "docs" / "er.pdf"),
     (59884, "schema.sql", ROOT / "db" / "schema.sql"),
@@ -60,9 +63,60 @@ def test_hand_in_copies_equal_the_canonical_files(task_id, name, canonical):
     assert digest(copy) == digest(canonical)
 
 
-def test_public_texts_do_not_mention_the_build_process():
-    forbidden = re.compile(
-        r"субагент|нейросет|искусственн|ожида[её]т файл|\bAI\b|Claude", re.IGNORECASE
-    )
-    for markdown in MARKDOWN_FILES:
-        assert not forbidden.search(markdown.read_text(encoding="utf-8")), markdown
+FORBIDDEN_TEXT = re.compile(
+    r"субагент|нейросет|искусственн|\bAI\b|Claude|"
+    r"демо-данн|демонстрационн\w+ (?:данн|файл)|data/demo|seed_demo|"
+    r"demo_(?:partners|products|sales)|"
+    r"placeholder(?!text)|заглушк|ожида[её]т|\bTODO\b",
+    re.IGNORECASE,
+)
+
+
+@pytest.mark.parametrize("markdown", DOCUMENTS, ids=lambda path: str(path.relative_to(ROOT)))
+def test_public_texts_do_not_mention_the_build_process(markdown):
+    found = FORBIDDEN_TEXT.search(markdown.read_text(encoding="utf-8"))
+    assert found is None, f"{markdown.name}: «{found.group(0)}»"
+
+
+@pytest.mark.parametrize("readme", README_FILES, ids=lambda path: str(path.parent.name))
+def test_embedded_outputs_equal_the_result_files(readme):
+    text = readme.read_text(encoding="utf-8")
+    assert render_text(text, readme.parent) == text
+
+
+def test_every_task_readme_names_what_was_done_and_how_to_check():
+    for task_id, folder in all_task_folders().items():
+        text = (folder / "README.md").read_text(encoding="utf-8")
+        for heading in ("## Задание", "## Что сделано", "## Где в репозитории", "## Как проверить"):
+            assert heading in text, f"в README задания {task_id} нет раздела «{heading}»"
+
+
+@pytest.mark.parametrize(
+    ("task_id", "paths"),
+    [
+        (59885, [SOURCE_SETS["59885"].partners, SOURCE_SETS["59885"].sales]),
+        (
+            68810,
+            [
+                SOURCE_SETS["68810"].partners,
+                SOURCE_SETS["68810"].products,
+                SOURCE_SETS["68810"].sales,
+            ],
+        ),
+        (
+            68800,
+            [
+                ROOT
+                / "Учебная практика"
+                / "учебная практика_14.09.2026"
+                / "Разработка интерфейса (UI) по руководству по стилю"
+                / "Screenshot_2.png"
+            ],
+        ),
+    ],
+)
+def test_readme_states_the_sha256_of_every_source_file(task_id, paths):
+    text = (all_task_folders()[task_id] / "README.md").read_text(encoding="utf-8")
+    for path in paths:
+        assert digest(path) in text, f"в README задания {task_id} нет sha256 файла {path.name}"
+        assert path.name in text

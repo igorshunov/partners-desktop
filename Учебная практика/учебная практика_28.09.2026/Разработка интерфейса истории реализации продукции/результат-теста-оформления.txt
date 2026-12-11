@@ -1,0 +1,14 @@
+$ uv run pytest tests/test_style_guide.py -v
+============================= test session starts ==============================
+platform darwin -- Python 3.12.13, pytest-9.2.0, pluggy-1.7.0 -- /Users/igor/projects/college/partners-desktop/.venv/bin/python
+rootdir: /Users/igor/projects/college/partners-desktop
+configfile: pyproject.toml
+plugins: cov-7.1.0
+collecting ... collected 4 items
+
+tests/test_style_guide.py::test_guide_frame_color_gap_and_offsets_equal_the_constants PASSED [ 25%]
+tests/test_style_guide.py::test_card_frame_and_offsets_in_the_application_match_the_guide PASSED [ 50%]
+tests/test_style_guide.py::test_card_text_sizes_and_lines_follow_the_guide PASSED [ 75%]
+tests/test_style_guide.py::test_gap_between_cards_in_the_window_matches_the_guide PASSED [100%]
+
+============================== 4 passed in 0.24s ===============================

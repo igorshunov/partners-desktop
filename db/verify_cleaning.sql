@@ -1,6 +1,6 @@
 -- verify_cleaning.sql — проверка результата очистки данных после импорта (ETL).
 -- Каждый запрос должен вернуть 0: в таблицах не осталось ни лишних пробелов, ни битых ссылок,
--- ни дубликатов. Последние два запроса показывают приведённые к единому виду значения.
+-- ни дубликатов. Последние два запроса показывают даты и партнёров в приведённом виде.
 --
 -- Запуск:  psql -d partners -f db/verify_cleaning.sql
 
@@ -12,6 +12,15 @@ WHERE name <> btrim(name)
    OR email <> btrim(email)
    OR coalesce(director_name, '') <> btrim(coalesce(director_name, ''))
    OR coalesce(address, '') <> btrim(coalesce(address, ''));
+
+-- В наименовании не осталось ни кавычек и точек в начале, ни латинских букв в инициалах:
+-- организационно-правовая форма вынесена в справочник partner_types
+SELECT COUNT(*) AS dirty_partner_names
+FROM partners
+WHERE name ~ '["«»]'
+   OR name ~ '^[.…]'
+   OR name ~ '(^|\s)([A-Za-z]\.){1,3}($|\s)'
+   OR name ~ '^(ЗАО|ООО|ИП|ОАО|ПАО|АО|ТК)\s';
 
 SELECT COUNT(*) AS untrimmed_product_names
 FROM products
@@ -48,5 +57,8 @@ SELECT MIN(sale_date) AS first_sale, MAX(sale_date) AS last_sale,
        to_char(MIN(sale_date), 'YYYY-MM-DD') AS first_sale_iso
 FROM sales_history;
 
--- Единый вид телефона и email после очистки
-SELECT partner_id, name, phone, email FROM partners ORDER BY partner_id;
+-- Результат очистки: тип выделен из наименования, email без пробелов, телефон в едином виде
+SELECT p.partner_id, t.name AS partner_type, p.name, p.phone, p.email, p.rating
+FROM partners AS p
+JOIN partner_types AS t ON t.partner_type_id = p.partner_type_id
+ORDER BY p.partner_id;

@@ -29,6 +29,7 @@ COMMENT
 COMMENT
 COMMENT
 COMMENT
+COMMENT
 
 $ psql -d schema_check -c '\dt'
                List of tables

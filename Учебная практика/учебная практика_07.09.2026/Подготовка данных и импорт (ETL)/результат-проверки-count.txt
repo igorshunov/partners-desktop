@@ -1,7 +1,7 @@
-$ psql -d partners -f db/verify_counts.sql
+$ psql -d partners_59885 -f db/verify_counts.sql
  partner_types_rows 
 --------------------
-                  6
+                  7
 (1 row)
 
  product_types_rows 
@@ -16,15 +16,15 @@ $ psql -d partners -f db/verify_counts.sql
 
  partners_rows 
 ---------------
-            12
+             3
 (1 row)
 
  products_rows 
 ---------------
-            11
+             3
 (1 row)
 
  sales_history_rows 
 --------------------
-                 63
+                  4
 (1 row)

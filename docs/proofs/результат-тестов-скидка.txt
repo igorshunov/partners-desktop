@@ -1,0 +1,36 @@
+$ uv run pytest tests/test_discount.py -v --cov=app.discount --cov-branch --cov-report=term-missing
+============================= test session starts ==============================
+platform darwin -- Python 3.12.13, pytest-9.2.0, pluggy-1.7.0 -- /Users/igor/projects/college/partners-desktop/.venv/bin/python
+rootdir: /Users/igor/projects/college/partners-desktop
+configfile: pyproject.toml
+plugins: cov-7.1.0
+collecting ... collected 18 items
+
+tests/test_discount.py::test_boundary_values_from_the_task[9999-0] PASSED [  5%]
+tests/test_discount.py::test_boundary_values_from_the_task[10000-5] PASSED [ 11%]
+tests/test_discount.py::test_boundary_values_from_the_task[49999-5] PASSED [ 16%]
+tests/test_discount.py::test_boundary_values_from_the_task[50000-10] PASSED [ 22%]
+tests/test_discount.py::test_boundary_values_from_the_task[300000-15] PASSED [ 27%]
+tests/test_discount.py::test_values_around_and_between_the_boundaries[0-0] PASSED [ 33%]
+tests/test_discount.py::test_values_around_and_between_the_boundaries[1-0] PASSED [ 38%]
+tests/test_discount.py::test_values_around_and_between_the_boundaries[9998-0] PASSED [ 44%]
+tests/test_discount.py::test_values_around_and_between_the_boundaries[10001-5] PASSED [ 50%]
+tests/test_discount.py::test_values_around_and_between_the_boundaries[25000-5] PASSED [ 55%]
+tests/test_discount.py::test_values_around_and_between_the_boundaries[50001-10] PASSED [ 61%]
+tests/test_discount.py::test_values_around_and_between_the_boundaries[299999-10] PASSED [ 66%]
+tests/test_discount.py::test_values_around_and_between_the_boundaries[300001-15] PASSED [ 72%]
+tests/test_discount.py::test_values_around_and_between_the_boundaries[1000000000-15] PASSED [ 77%]
+tests/test_discount.py::test_partner_without_sales_gets_zero_percent PASSED [ 83%]
+tests/test_discount.py::test_negative_total_is_treated_as_no_discount PASSED [ 88%]
+tests/test_discount.py::test_result_is_an_integer_percent PASSED         [ 94%]
+tests/test_discount.py::test_steps_are_ordered_from_largest_threshold PASSED [100%]
+
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.12.13-final-0 _______________
+
+Name              Stmts   Miss Branch BrPart  Cover   Missing
+-------------------------------------------------------------
+app/discount.py       8      0      6      0   100%
+-------------------------------------------------------------
+TOTAL                 8      0      6      0   100%
+============================== 18 passed in 0.03s ==============================
