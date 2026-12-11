@@ -88,10 +88,11 @@ def test_email_is_lowercased_and_checked():
     [
         ("", None),
         ("   ", None),
-        ("+7 (495) 100-20-01", "+7 (495) 100-20-01"),
-        ("8 (495) 100-20-01", "+7 (495) 100-20-01"),
-        ("89001234567", "+7 (900) 123-45-67"),
-        ("495 100 20 01", "+7 (495) 100-20-01"),
+        ("+7 (495) 100-20-01", "+7 495 100 20 01"),
+        ("8 (495) 100-20-01", "+7 495 100 20 01"),
+        ("+78125554433", "+7 812 555 44 33"),
+        ("89001234567", "+7 900 123 45 67"),
+        ("495 100 20 01", "+7 495 100 20 01"),
         ("+375 29 123-45-67", "+375 29 123-45-67"),
     ],
 )
@@ -117,7 +118,7 @@ def test_valid_form_is_converted_to_partner_data():
     assert data.name == "Вектор"
     assert data.email == "info@vector.example.com"
     assert data.director_name == "Соколов А. И."
-    assert data.phone == "+7 (495) 100-20-01"
+    assert data.phone == "+7 495 100 20 01"
     assert data.address is None
     assert data.rating == 7
 

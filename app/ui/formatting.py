@@ -22,4 +22,5 @@ def format_date(value: date) -> str:
 
 
 def format_discount(percent: int) -> str:
-    return f"{percent}{NBSP}%"
+    """Скидка в том виде, как в руководстве по стилю: «10%»."""
+    return f"{percent}%"

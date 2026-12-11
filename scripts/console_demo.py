@@ -1,7 +1,7 @@
-"""Консольная демонстрация ядра приложения без окон: скидка, партнёр со скидкой, материалы, история.
+"""Консольный запуск ядра приложения без окон: скидка, партнёр со скидкой, материалы, история.
 
 Запуск:  PARTNERS_DSN=... uv run python scripts/console_demo.py discount|partner|materials|history
-Нужна база с демонстрационными данными (scripts/dev_db.sh reset).
+Нужна база с загруженными данными задания 68810 (scripts/dev_db.sh reset).
 """
 
 import argparse
@@ -80,7 +80,7 @@ COMMANDS = {
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Консольная демонстрация ядра приложения")
+    parser = argparse.ArgumentParser(description="Консольный запуск ядра приложения")
     parser.add_argument("command", choices=sorted(COMMANDS))
     args = parser.parse_args(argv)
     setup_logging(console=False)

@@ -1,17 +1,17 @@
-"""Главное окно MainWindow: список партнёров с контактами и скидкой, переходы в другие окна."""
+"""Главное окно MainWindow: список карточек партнёров со скидкой, переходы в другие окна."""
 
 import logging
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
-    QHeaderView,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -20,8 +20,8 @@ from app import repository
 from app.db import DatabaseError, PartnerHasSalesError, PartnerNotFoundError
 from app.ui import style
 from app.ui.dialogs import confirm_delete, describe_database_error, show_error, show_info
-from app.ui.formatting import format_discount, format_quantity
 from app.ui.material_calculator_window import MaterialCalculatorWindow
+from app.ui.partner_card import PartnerCard
 from app.ui.partner_edit_window import PartnerEditWindow
 from app.ui.partner_history_window import PartnerHistoryWindow
 from app.ui.widgets import HeaderBar
@@ -30,30 +30,18 @@ logger = logging.getLogger(__name__)
 
 TITLE = "CRM: Реестр партнеров"
 SEARCH_DELAY_MS = 300
-COLUMNS = (
-    "Тип",
-    "Наименование",
-    "ФИО директора",
-    "Телефон",
-    "Email",
-    "Адрес",
-    "Рейтинг",
-    "Продано, шт.",
-    "Скидка",
-)
-CENTERED_COLUMNS = (0, 6, 8)
-RIGHT_ALIGNED_COLUMNS = (7,)
 
 
 class MainWindow(QMainWindow):
-    """Реестр партнёров: список, поиск, добавление, редактирование, история, калькулятор."""
+    """Реестр партнёров: карточки, поиск, добавление, редактирование, история, калькулятор."""
 
     def __init__(self):
         super().__init__()
         self.setWindowTitle(TITLE)
         self.setWindowIcon(style.load_app_icon())
-        self.resize(1280, 680)
+        self.resize(1000, 720)
         self.partners: list[dict] = []
+        self.marked_card: PartnerCard | None = None
         # Окна верхнего уровня хранятся в атрибутах, иначе Python удалит их сразу после open().
         self.edit_window: PartnerEditWindow | None = None
         self.history_window: PartnerHistoryWindow | None = None
@@ -71,23 +59,23 @@ class MainWindow(QMainWindow):
         central = QWidget()
         layout = QVBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
+        layout.setSpacing(style.SECTION_SPACING)
         self.header = HeaderBar("Список партнеров и скидок")
         layout.addWidget(self.header)
 
         toolbar = QHBoxLayout()
-        toolbar.setContentsMargins(16, 0, 16, 0)
+        toolbar.setContentsMargins(style.PAGE_MARGIN, 0, style.PAGE_MARGIN, 0)
         self.search_edit = QLineEdit()
         self.search_edit.setPlaceholderText("Поиск по названию, ИНН, email, директору, телефону")
         self.search_edit.setClearButtonEnabled(True)
-        self.search_edit.setMinimumWidth(340)
+        self.search_edit.setMinimumWidth(300)
         self.add_button = QPushButton("Добавить партнера")
-        self.edit_button = self.make_secondary_button("Изменить")
-        self.delete_button = self.make_secondary_button("Удалить")
-        self.history_button = self.make_secondary_button("История продаж")
-        self.calculator_button = self.make_secondary_button("Калькулятор материалов")
-        toolbar.addWidget(self.search_edit)
-        toolbar.addStretch(1)
+        self.add_button.setProperty("primary", True)
+        self.edit_button = QPushButton("Изменить")
+        self.delete_button = QPushButton("Удалить")
+        self.history_button = QPushButton("История продаж")
+        self.calculator_button = QPushButton("Калькулятор материалов")
+        toolbar.addWidget(self.search_edit, 1)
         for button in (
             self.add_button,
             self.edit_button,
@@ -98,37 +86,34 @@ class MainWindow(QMainWindow):
             toolbar.addWidget(button)
         layout.addLayout(toolbar)
 
-        self.table = QTableWidget(0, len(COLUMNS))
-        self.table.setHorizontalHeaderLabels(COLUMNS)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.table.setAlternatingRowColors(True)
-        self.table.verticalHeader().setVisible(False)
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
-        table_row = QHBoxLayout()
-        table_row.setContentsMargins(16, 0, 16, 0)
-        table_row.addWidget(self.table)
-        layout.addLayout(table_row, 1)
+        self.partner_list = QListWidget()
+        self.partner_list.setObjectName("partnerList")
+        self.partner_list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.partner_list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.partner_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.partner_list.setSpacing(style.CARD_GAP // 2)
+        list_row = QHBoxLayout()
+        list_row.setContentsMargins(style.PAGE_MARGIN, 0, style.PAGE_MARGIN, 0)
+        list_row.addWidget(self.partner_list)
+        layout.addLayout(list_row, 1)
         self.setCentralWidget(central)
-        self.statusBar().setContentsMargins(12, 0, 12, 4)
+        self.statusBar().setContentsMargins(style.PAGE_MARGIN, 0, style.PAGE_MARGIN, 4)
 
         self.add_button.clicked.connect(self.open_add_window)
         self.edit_button.clicked.connect(self.open_edit_window)
         self.delete_button.clicked.connect(self.delete_selected)
         self.history_button.clicked.connect(self.open_history_window)
         self.calculator_button.clicked.connect(self.open_calculator_window)
-        self.table.itemSelectionChanged.connect(self.update_buttons)
-        self.table.cellDoubleClicked.connect(lambda _row, _column: self.open_edit_window())
+        self.partner_list.currentItemChanged.connect(self.mark_current_card)
+        self.partner_list.itemSelectionChanged.connect(self.update_buttons)
+        # Двойной щелчок и Enter открывают карточку выбранного партнёра: на macOS стандартный
+        # сигнал itemActivated по Enter не приходит, поэтому клавиши заданы явно.
+        self.partner_list.itemDoubleClicked.connect(lambda _item: self.open_edit_window())
+        for key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            shortcut = QShortcut(QKeySequence(key), self.partner_list)
+            shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+            shortcut.activated.connect(self.open_edit_window)
         self.update_buttons()
-
-    def make_secondary_button(self, text: str) -> QPushButton:
-        button = QPushButton(text)
-        button.setProperty("secondary", True)
-        return button
 
     # --- Данные ------------------------------------------------------------------------------
     def reload(self, select_partner_id: int | None = None) -> None:
@@ -142,52 +127,56 @@ class MainWindow(QMainWindow):
             show_error(self, describe_database_error(error), "Ошибка базы данных")
             return
         self.partners = partners
-        self.fill_table(partners)
+        self.fill_cards(partners)
         if selected_id is not None:
             self.select_partner(selected_id)
         self.statusBar().showMessage(f"Партнёров в списке: {len(partners)}")
 
-    def fill_table(self, partners: list[dict]) -> None:
-        self.table.setRowCount(len(partners))
-        for index, partner in enumerate(partners):
-            values = (
-                partner["partner_type"],
-                partner["name"],
-                partner["director_name"] or "",
-                partner["phone"] or "",
-                partner["email"],
-                partner["address"] or "",
-                str(partner["rating"]),
-                format_quantity(partner["total_quantity"]),
-                format_discount(partner["discount_percent"]),
-            )
-            for column, text in enumerate(values):
-                item = QTableWidgetItem(text)
-                if column in CENTERED_COLUMNS:
-                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-                elif column in RIGHT_ALIGNED_COLUMNS:
-                    item.setTextAlignment(
-                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-                    )
-                if column == 0:
-                    item.setData(Qt.ItemDataRole.UserRole, partner["partner_id"])
-                self.table.setItem(index, column, item)
+    def fill_cards(self, partners: list[dict]) -> None:
+        """Заполнить список карточками партнёров."""
+        self.partner_list.clear()
+        self.marked_card = None
+        for partner in partners:
+            card = PartnerCard(partner)
+            item = QListWidgetItem()
+            item.setData(Qt.ItemDataRole.UserRole, partner["partner_id"])
+            item.setSizeHint(QSize(0, card.sizeHint().height()))
+            self.partner_list.addItem(item)
+            self.partner_list.setItemWidget(item, card)
         self.update_buttons()
 
+    def mark_current_card(self, current: QListWidgetItem | None, _previous) -> None:
+        """Выделить карточку текущего элемента списка и снять выделение с прежней."""
+        if self.marked_card is not None:
+            self.marked_card.set_selected(False)
+            self.marked_card = None
+        if current is not None:
+            self.marked_card = self.partner_list.itemWidget(current)
+            self.marked_card.set_selected(True)
+
+    def card_widgets(self) -> list[PartnerCard]:
+        return [
+            self.partner_list.itemWidget(self.partner_list.item(row))
+            for row in range(self.partner_list.count())
+        ]
+
     def selected_partner_id(self) -> int | None:
-        rows = self.table.selectionModel().selectedRows()
-        if not rows:
+        item = self.partner_list.currentItem()
+        if item is None or not item.isSelected():
             return None
-        return self.table.item(rows[0].row(), 0).data(Qt.ItemDataRole.UserRole)
+        return item.data(Qt.ItemDataRole.UserRole)
 
     def selected_partner_name(self) -> str:
-        rows = self.table.selectionModel().selectedRows()
-        return self.table.item(rows[0].row(), 1).text() if rows else ""
+        item = self.partner_list.currentItem()
+        if item is None:
+            return ""
+        return self.partner_list.itemWidget(item).partner_name
 
     def select_partner(self, partner_id: int) -> None:
-        for row in range(self.table.rowCount()):
-            if self.table.item(row, 0).data(Qt.ItemDataRole.UserRole) == partner_id:
-                self.table.selectRow(row)
+        for row in range(self.partner_list.count()):
+            item = self.partner_list.item(row)
+            if item.data(Qt.ItemDataRole.UserRole) == partner_id:
+                self.partner_list.setCurrentItem(item)
                 return
 
     def update_buttons(self) -> None:

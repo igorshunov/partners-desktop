@@ -60,8 +60,8 @@ class PartnerHistoryWindow(QDialog):
 
     def build_layout(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 16)
-        layout.setSpacing(10)
+        layout.setContentsMargins(0, 0, 0, style.PAGE_MARGIN)
+        layout.setSpacing(style.SECTION_SPACING)
         partner = self.partner
         self.header = HeaderBar(
             "История реализации продукции",
@@ -73,7 +73,7 @@ class PartnerHistoryWindow(QDialog):
         layout.addWidget(self.header)
 
         filters = QHBoxLayout()
-        filters.setContentsMargins(16, 0, 16, 0)
+        filters.setContentsMargins(style.PAGE_MARGIN, 0, style.PAGE_MARGIN, 0)
         self.period_check = QCheckBox("Показать за период")
         self.date_from = QDateEdit(QDate.currentDate().addYears(-1))
         self.date_to = QDateEdit(QDate.currentDate())
@@ -82,7 +82,6 @@ class PartnerHistoryWindow(QDialog):
             edit.setDisplayFormat("dd.MM.yyyy")
             edit.setEnabled(False)
         self.apply_button = QPushButton("Показать")
-        self.apply_button.setProperty("secondary", True)
         filters.addWidget(self.period_check)
         filters.addWidget(QLabel("с"))
         filters.addWidget(self.date_from)
@@ -103,12 +102,12 @@ class PartnerHistoryWindow(QDialog):
         for column in range(1, len(COLUMNS)):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
         table_row = QHBoxLayout()
-        table_row.setContentsMargins(16, 0, 16, 0)
+        table_row.setContentsMargins(style.PAGE_MARGIN, 0, style.PAGE_MARGIN, 0)
         table_row.addWidget(self.table)
         layout.addLayout(table_row, 1)
 
         bottom = QHBoxLayout()
-        bottom.setContentsMargins(16, 0, 16, 0)
+        bottom.setContentsMargins(style.PAGE_MARGIN, 0, style.PAGE_MARGIN, 0)
         self.summary_label = QLabel()
         self.summary_label.setObjectName("hintLabel")
         self.back_button = QPushButton("Назад")

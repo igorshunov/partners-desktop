@@ -34,14 +34,14 @@ def test_script_has_the_three_required_queries():
     assert "BETWEEN" in code
 
 
-def test_script_runs_and_creates_partner_with_first_delivery(demo_db):
-    partner, deliveries = run_script(demo_db)
+def test_script_runs_and_creates_partner_with_first_delivery(real_db):
+    partner, deliveries = run_script(real_db)
     assert partner["name"] == "Тестовый партнёр"
     assert deliveries == 1
 
 
-def test_script_is_repeatable(demo_db):
-    run_script(demo_db)
-    partner, deliveries = run_script(demo_db)
+def test_script_is_repeatable(real_db):
+    run_script(real_db)
+    partner, deliveries = run_script(real_db)
     assert partner["name"] == "Тестовый партнёр"
     assert deliveries == 1

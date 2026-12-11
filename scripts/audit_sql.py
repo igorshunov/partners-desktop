@@ -4,11 +4,14 @@
 модуля), а значения передаются отдельным аргументом-параметром. Запрос, собранный из
 f-строки, конкатенации, % или .format(), аудит помечает как небезопасный.
 
-Запуск:  uv run python scripts/audit_sql.py          печатает таблицу в формате Markdown
-Код возврата 1, если найден небезопасный вызов.
+Запуск:  uv run python scripts/audit_sql.py              печатает таблицу в формате Markdown
+         uv run python scripts/audit_sql.py --write-doc  пересобирает docs/sql-injection-audit.md
+         uv run python scripts/audit_sql.py --check-doc  проверяет, что документ соответствует коду
+Код возврата 1, если найден небезопасный вызов (или документ устарел при --check-doc).
 """
 
 import ast
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE_DIR = ROOT / "app"
 SQL_METHODS = {"execute", "executemany", "copy"}
+DOCUMENT = ROOT / "docs" / "sql-injection-audit.md"
 
 
 @dataclass
@@ -134,8 +138,51 @@ def sql_listing(calls: list[QueryCall]) -> str:
     return "\n".join(lines)
 
 
+def query_texts(calls: list[QueryCall], source_dir: Path = SOURCE_DIR) -> str:
+    """Полные тексты запросов (как в исходниках), по одному разделу на константу."""
+    constants = {}
+    for path in sorted(source_dir.rglob("*.py")):
+        constants.update(module_constants(ast.parse(path.read_text(encoding="utf-8"))))
+    sections = []
+    seen = set()
+    for call in calls:
+        if call.constant in seen or call.constant not in constants:
+            continue
+        seen.add(call.constant)
+        value = constants[call.constant]
+        if isinstance(value, str):
+            body = value.strip()
+        elif isinstance(value, tuple):
+            body = "\n\n".join(item.strip() for item in value)
+        else:
+            body = "\n\n".join(f"-- {key}\n{item.strip()}" for key, item in value.items())
+        sections.append(f"#### `{call.constant}`\n\n```sql\n{body}\n```\n")
+    return "\n".join(sections)
+
+
+def replace_between(text: str, name: str, new: str) -> str:
+    """Заменить содержимое между маркерами <!-- name:start --> и <!-- name:end -->."""
+    pattern = re.compile(rf"(<!-- {name}:start -->\n).*?(<!-- {name}:end -->)", re.DOTALL)
+    return pattern.sub(lambda match: f"{match.group(1)}{new}\n{match.group(2)}", text, count=1)
+
+
+def render_document(text: str, calls: list[QueryCall]) -> str:
+    """Подставить в документ таблицу вызовов, их число и тексты запросов из кода."""
+    text = re.sub(r"<!--n-->\d+<!--/n-->", f"<!--n-->{len(calls)}<!--/n-->", text)
+    text = replace_between(text, "calls", to_markdown(calls))
+    return replace_between(text, "texts", query_texts(calls).rstrip("\n"))
+
+
 def main() -> int:
     calls = audit()
+    if "--write-doc" in sys.argv or "--check-doc" in sys.argv:
+        current = DOCUMENT.read_text(encoding="utf-8")
+        updated = render_document(current, calls)
+        if "--check-doc" in sys.argv:
+            return 0 if updated == current and not [c for c in calls if not c.safe] else 1
+        DOCUMENT.write_text(updated, encoding="utf-8")
+        print(f"Документ {DOCUMENT.name} пересобран: вызовов {len(calls)}")
+        return 0
     print(to_markdown(calls))
     if "--sql" in sys.argv:
         print()

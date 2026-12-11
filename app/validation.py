@@ -135,7 +135,7 @@ def parse_email(text: str) -> str:
 
 
 def normalise_phone(text: str) -> str | None:
-    """Телефон: необязательный; 10–15 цифр; российские номера приводятся к +7 (XXX) XXX-XX-XX."""
+    """Телефон: необязательный; 10–15 цифр; российские номера приводятся к +7 XXX XXX XX XX."""
     value = clean_text(text)
     if not value:
         return None
@@ -143,19 +143,19 @@ def normalise_phone(text: str) -> str | None:
         raise ValidationError(
             "phone",
             "Телефон содержит недопустимые символы. Используйте цифры, пробелы, скобки, "
-            "дефис и знак + (например, +7 (999) 123-45-67).",
+            "дефис и знак + (например, +7 999 123 45 67).",
         )
     digits = re.sub(r"\D", "", value)
     if not 10 <= len(digits) <= 15:
         raise ValidationError(
             "phone",
             "В номере телефона должно быть от 10 до 15 цифр. "
-            "Проверьте номер (например, +7 (999) 123-45-67) и повторите попытку.",
+            "Проверьте номер (например, +7 999 123 45 67) и повторите попытку.",
         )
     if len(digits) == 11 and digits[0] in "78":
         digits = digits[1:]
     if len(digits) == 10:
-        return f"+7 ({digits[:3]}) {digits[3:6]}-{digits[6:8]}-{digits[8:]}"
+        return f"+7 {digits[:3]} {digits[3:6]} {digits[6:8]} {digits[8:]}"
     return check_length("phone", value)
 
 

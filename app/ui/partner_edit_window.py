@@ -52,7 +52,6 @@ class PartnerEditWindow(QDialog):
         self.type_combo = QComboBox()
         self.save_button = QPushButton("Сохранить")
         self.back_button = QPushButton("Назад")
-        self.back_button.setProperty("secondary", True)
         self.build_layout()
         self.load_reference_lists()
         self.fill_form()
@@ -61,12 +60,12 @@ class PartnerEditWindow(QDialog):
     # --- Построение окна ---------------------------------------------------------------------
     def build_layout(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(0, 0, 0, style.PAGE_MARGIN)
+        layout.setSpacing(style.SECTION_SPACING)
         subtitle = "Новый партнёр" if self.partner_id is None else f"Партнёр № {self.partner_id}"
         layout.addWidget(HeaderBar("Карточка партнера", subtitle))
         form = QFormLayout()
-        form.setContentsMargins(20, 4, 20, 0)
+        form.setContentsMargins(style.PAGE_MARGIN, 4, style.PAGE_MARGIN, 0)
         form.setVerticalSpacing(10)
         form.addRow("Наименование *", self.make_edit("name", "Например: Вектор"))
         form.addRow("Тип партнера *", self.type_combo)
@@ -90,9 +89,9 @@ class PartnerEditWindow(QDialog):
             "Телефон",
             self.make_edit(
                 "phone",
-                "+7 (999) 123-45-67",
+                "+7 999 123 45 67",
                 "Телефон компании: от 10 цифр, допустимы пробелы, скобки, дефис и знак +. "
-                "Пример: +7 (999) 123-45-67.",
+                "Пример: +7 999 123 45 67.",
             ),
         )
         form.addRow(
@@ -106,11 +105,11 @@ class PartnerEditWindow(QDialog):
         layout.addLayout(form)
         hint = QLabel("Поля, отмеченные *, обязательны для заполнения.")
         hint.setObjectName("hintLabel")
-        hint.setContentsMargins(20, 0, 20, 0)
+        hint.setContentsMargins(style.PAGE_MARGIN, 0, style.PAGE_MARGIN, 0)
         layout.addWidget(hint)
         layout.addStretch(1)
         buttons = QHBoxLayout()
-        buttons.setContentsMargins(20, 0, 20, 0)
+        buttons.setContentsMargins(style.PAGE_MARGIN, 0, style.PAGE_MARGIN, 0)
         buttons.addStretch(1)
         buttons.addWidget(self.back_button)
         buttons.addWidget(self.save_button)
@@ -118,6 +117,7 @@ class PartnerEditWindow(QDialog):
         self.save_button.clicked.connect(self.save)
         self.back_button.clicked.connect(self.reject)
         self.save_button.setDefault(True)
+        self.save_button.setProperty("primary", True)
 
     def make_edit(self, key: str, placeholder: str, tooltip: str = "") -> QLineEdit:
         edit = QLineEdit()

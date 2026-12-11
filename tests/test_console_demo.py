@@ -25,25 +25,28 @@ def test_discount_table(capsys):
     assert "нет продаж | 0 %" in text
 
 
-def test_partner_with_discount_for_known_unknown_and_silent_partners(demo_db, capsys):
+def test_partner_with_discount_for_known_and_unknown_partners(real_db, capsys):
     text = run(["partner"], capsys)
-    assert "продано 312400 шт., скидка 15 %" in text
-    assert "№ 3: ИП Орлов П. С." in text
-    assert "продано 0 шт., скидка 0 %" in text
+    assert (
+        "№ 1: ООО Вектор, ИНН 7701234567, email vector@mail.ru, продано 2 шт., скидка 0 %" in text
+    )
+    assert "№ 3: АО Технолоджис" in text
+    assert "продано 10 шт., скидка 0 %" in text
     assert "№ 999: партнёр не найден" in text
 
 
-def test_materials_cases(demo_db, capsys):
+def test_materials_cases(real_db, capsys):
     text = run(["materials"], capsys)
     assert "(1, 1, 10, 2.0, 3.0) -> 73" in text
     assert "(1, 2, 10, 2.0, 3.0) -> 74" in text
     assert text.count("-> -1") == 6
 
 
-def test_history_rows(demo_db, capsys):
+def test_history_rows(real_db, capsys):
     text = run(["history"], capsys)
     assert "Наименование продукции" in text
-    assert len(text.strip().splitlines()) == 2 + 5
+    assert len(text.strip().splitlines()) == 2 + 1
+    assert 'Монитор 27"' in text
 
 
 def test_unavailable_database_is_reported(monkeypatch, capsys):

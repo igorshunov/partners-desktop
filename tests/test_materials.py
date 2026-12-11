@@ -63,8 +63,8 @@ def test_5_zero_or_negative_quantity_returns_minus_one(reference_ids):
 # --- Дополнительные проверки ----------------------------------------------------------------
 
 
-def test_demo_reference_values_from_the_seed(app_db):
-    # Ламинат (1.2) и древесно-волокнистая плита (0.30 %): 2*3*1.2*10*1.003 = 72.216 -> 73
+def test_reference_values_from_the_seed(app_db):
+    # Тип продукции 1 (1.2) и материал 1 (брак 0.30 %): 2*3*1.2*10*1.003 = 72.216 -> 73
     assert calculate_material_consumption(1, 1, 10, 2.0, 3.0) == 73
 
 

@@ -2,33 +2,57 @@
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 
 from app import repository
 from app.db import connect
 from app.ui.main_window import TITLE as MAIN_TITLE
 from app.ui.main_window import MainWindow
 from app.ui.material_calculator_window import MaterialCalculatorWindow
+from app.ui.partner_card import NO_DIRECTOR_TEXT, NO_PHONE_TEXT
 from app.ui.partner_edit_window import TITLE_ADD, TITLE_EDIT, PartnerEditWindow
 from app.ui.partner_history_window import PartnerHistoryWindow
 
 
 @pytest.fixture
-def main_window(qapp, demo_db, messages):
+def main_window(qapp, real_db, messages):
     window = MainWindow()
     window.show()
     yield window
     window.close()
 
 
-def column_texts(window, column):
-    return [window.table.item(row, column).text() for row in range(window.table.rowCount())]
+@pytest.fixture
+def boundary_window(qapp, boundary_db, messages):
+    window = MainWindow()
+    window.show()
+    yield window
+    window.close()
 
 
-def row_of(window, partner_id):
-    for row in range(window.table.rowCount()):
-        if window.table.item(row, 0).data(Qt.ItemDataRole.UserRole) == partner_id:
-            return row
-    raise AssertionError(f"партнёр {partner_id} не найден в таблице")
+@pytest.fixture
+def import_window(qapp, import_db, messages):
+    window = MainWindow()
+    window.show()
+    yield window
+    window.close()
+
+
+def card_of(window, partner_id):
+    return next(card for card in window.card_widgets() if card.partner_id == partner_id)
+
+
+def names(window):
+    return [card.partner_name for card in window.card_widgets()]
+
+
+def count(window):
+    return window.partner_list.count()
+
+
+def select(window, partner_id):
+    window.select_partner(partner_id)
+    assert window.selected_partner_id() == partner_id
 
 
 def fill_card(card, **values):
@@ -58,28 +82,73 @@ def partners_count():
 # --- Главное окно ---------------------------------------------------------------------------
 
 
-def test_main_window_shows_partners_contacts_and_discounts(main_window):
+def test_main_window_shows_cards_with_type_name_and_discount(main_window):
     assert main_window.windowTitle() == MAIN_TITLE == "CRM: Реестр партнеров"
-    assert main_window.table.rowCount() == 12
+    assert count(main_window) == 5
     assert not main_window.windowIcon().isNull()
     assert main_window.header.logo_label.pixmap() is not None
     assert main_window.header.title_label.text() == "Список партнеров и скидок"
-    row = row_of(main_window, 1)
-    assert main_window.table.item(row, 1).text() == "Вектор"
-    assert main_window.table.item(row, 3).text() == "+7 (495) 100-20-01"
-    assert main_window.table.item(row, 4).text() == "info@vector.example.com"
-    assert main_window.table.item(row, 8).text() == "15 %"
+    first = main_window.card_widgets()[0]
+    assert first.title_label.text() == "ООО | Альфа"
+    assert first.discount_label.text() == "0%"
+    assert first.rating_label.text() == "Рейтинг: 0"
 
 
-def test_partner_without_sales_shows_zero_percent(main_window):
-    row = row_of(main_window, 3)
-    assert main_window.table.item(row, 7).text() == "0"
-    assert main_window.table.item(row, 8).text() == "0 %"
+def test_missing_director_and_phone_are_named_and_not_invented(main_window):
+    card = card_of(main_window, 1)
+    assert card.title_label.text() == "ООО | Вектор"
+    assert card.director_label.text() == NO_DIRECTOR_TEXT == "Директор не указан"
+    assert card.phone_label.text() == NO_PHONE_TEXT == "Телефон не указан"
+    assert card.director_label.property("muted") is True
+    assert card.phone_label.property("muted") is True
+
+
+def test_card_lines_show_director_phone_and_rating_when_the_data_has_them(import_window):
+    card = card_of(import_window, 1)
+    assert card.title_label.text() == "ООО | Логистик-Экспресс"
+    assert card.phone_label.text() == "+7 999 111 22 33"
+    assert card.phone_label.property("muted") is False
+    assert card.rating_label.text() == "Рейтинг: 5"
+    assert card_of(import_window, 3).title_label.text() == "ТК | Быстрый Путь"
+    assert card_of(import_window, 2).phone_label.text() == NO_PHONE_TEXT
+
+
+def test_director_from_the_database_is_shown_in_the_card(main_window):
+    partner = repository.get_partner(1)
+    data = repository_data(partner, director_name="Иванов Иван Иванович")
+    repository.update_partner(1, data)
+    main_window.reload()
+    card = card_of(main_window, 1)
+    assert card.director_label.text() == "Иванов Иван Иванович"
+    assert card.director_label.property("muted") is False
+
+
+def repository_data(partner, **changes):
+    from app.models import PartnerData
+
+    values = {
+        "partner_type_id": partner["partner_type_id"],
+        "name": partner["name"],
+        "inn": partner["inn"],
+        "email": partner["email"],
+        "rating": partner["rating"],
+        "director_name": partner["director_name"],
+        "phone": partner["phone"],
+        "address": partner["address"],
+    }
+    values.update(changes)
+    return PartnerData(**values)
+
+
+def test_cards_show_every_discount_step_and_a_partner_without_sales(boundary_window):
+    shown = {card.partner_id: card.discount_label.text() for card in boundary_window.card_widgets()}
+    assert shown == {1: "0%", 2: "5%", 3: "5%", 4: "10%", 5: "10%", 6: "15%", 7: "0%"}
+    assert card_of(boundary_window, 7).rating_label.text() == "Рейтинг: 0"
 
 
 def test_list_is_sorted_by_name(main_window):
-    names = column_texts(main_window, 1)
-    assert names == sorted(names, key=str.casefold)
+    assert names(main_window) == sorted(names(main_window), key=str.casefold)
+    assert names(main_window) == ["Альфа", "Вектор", "Петров А.В.", "Сидоров И.И.", "Технолоджис"]
 
 
 def test_buttons_depend_on_selection(main_window):
@@ -87,22 +156,31 @@ def test_buttons_depend_on_selection(main_window):
     assert not main_window.delete_button.isEnabled()
     assert not main_window.history_button.isEnabled()
     assert main_window.add_button.isEnabled()
-    main_window.table.selectRow(0)
+    main_window.partner_list.setCurrentRow(0)
     assert main_window.edit_button.isEnabled()
     assert main_window.history_button.isEnabled()
+
+
+def test_the_selected_card_is_marked_and_the_previous_one_is_not(main_window):
+    select(main_window, 2)
+    assert card_of(main_window, 2).property("selected") is True
+    select(main_window, 3)
+    assert card_of(main_window, 2).property("selected") is False
+    assert card_of(main_window, 3).property("selected") is True
+    assert main_window.selected_partner_name() == "Технолоджис"
 
 
 def test_search_filters_the_list_as_plain_text(main_window):
     main_window.search_edit.setText("вектор")
     main_window.reload()
-    assert column_texts(main_window, 1) == ["Вектор"]
+    assert names(main_window) == ["Вектор"]
     main_window.search_edit.setText("' OR '1'='1")
     main_window.reload()
-    assert main_window.table.rowCount() == 0
+    assert count(main_window) == 0
     assert main_window.statusBar().currentMessage() == "Партнёров в списке: 0"
     main_window.search_edit.setText("")
     main_window.reload()
-    assert main_window.table.rowCount() == 12
+    assert count(main_window) == 5
 
 
 # --- Добавление и редактирование ------------------------------------------------------------
@@ -122,29 +200,30 @@ def test_add_mode_opens_an_empty_card_and_saves_to_the_database(main_window, mes
     assert messages.kinds() == ["Information"]
     assert "добавлен" in messages.last().text
     assert not card.isVisible()
-    assert partners_count() == 13
-    assert main_window.table.rowCount() == 13
+    assert partners_count() == 6
+    assert count(main_window) == 6
     new_id = card.saved_partner_id
     assert main_window.selected_partner_id() == new_id
     saved = repository.get_partner(new_id)
     assert saved["name"] == "Новая компания"
     assert saved["partner_type"] == "ООО"
-    assert saved["phone"] == "+7 (999) 123-45-67"
+    assert saved["phone"] == "+7 999 123 45 67"
 
 
 def test_edit_mode_loads_the_card_and_updates_the_row(main_window, messages):
-    main_window.table.selectRow(row_of(main_window, 4))
+    select(main_window, 4)
     main_window.edit_button.click()
     card = main_window.edit_window
     assert card.windowTitle() == TITLE_EDIT == "CRM: Карточка партнера [Редактирование]"
     assert card.partner_id == 4
-    assert card.edits["name"].text() == "Сибирский торг"
-    assert card.edits["inn"].text() == "5405456704"
-    assert card.edits["rating"].text() == "7"
+    assert card.edits["name"].text() == "Альфа"
+    assert card.edits["inn"].text() == "7704567890"
+    assert card.edits["rating"].text() == "0"
+    assert card.edits["email"].text() == "alpha@gmail.com"
     assert card.type_combo.currentText() == "ООО"
     assert not card.has_unsaved_changes()
 
-    card.edits["name"].setText("Сибирский торг плюс")
+    card.edits["name"].setText("Альфа плюс")
     card.edits["rating"].setText("9")
     assert card.has_unsaved_changes()
     card.save_button.click()
@@ -152,26 +231,56 @@ def test_edit_mode_loads_the_card_and_updates_the_row(main_window, messages):
     assert messages.kinds() == ["Information"]
     assert "обновлён" in messages.last().text
     changed = repository.get_partner(4)
-    assert (changed["name"], changed["rating"]) == ("Сибирский торг плюс", 9)
-    assert partners_count() == 12
-    assert "Сибирский торг плюс" in column_texts(main_window, 1)
+    assert (changed["name"], changed["rating"]) == ("Альфа плюс", 9)
+    assert partners_count() == 5
+    assert "Альфа плюс" in names(main_window)
+    assert card_of(main_window, 4).rating_label.text() == "Рейтинг: 9"
+
+
+def item_center(window, partner_id):
+    row = names(window).index(repository.get_partner(partner_id)["name"])
+    rect = window.partner_list.visualItemRect(window.partner_list.item(row))
+    return rect.center()
+
+
+def click(window, partner_id, double=False):
+    """Щелчок мышью по карточке; двойной щелчок — как у пользователя: щелчок, затем двойной."""
+    viewport = window.partner_list.viewport()
+    point = item_center(window, partner_id)
+    button, no_modifier = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    QTest.mouseClick(viewport, button, no_modifier, point)
+    if double:
+        QTest.mouseDClick(viewport, button, no_modifier, point)
 
 
 def test_double_click_opens_the_card_of_that_partner(main_window):
-    row = row_of(main_window, 7)
-    main_window.table.selectRow(row)
-    main_window.table.cellDoubleClicked.emit(row, 1)
-    assert main_window.edit_window.partner_id == 7
-    assert main_window.edit_window.edits["name"].text() == "ТехноДом"
+    click(main_window, 3, double=True)
+    assert main_window.edit_window.partner_id == 3
+    assert main_window.edit_window.edits["name"].text() == "Технолоджис"
 
 
-def test_card_of_a_vanished_partner_is_not_opened(main_window, messages):
-    main_window.table.selectRow(row_of(main_window, 3))
-    repository.delete_partner(3)
-    main_window.edit_button.click()
+def test_enter_key_opens_the_card_of_the_current_partner(main_window):
+    select(main_window, 5)
+    main_window.activateWindow()
+    QTest.qWaitForWindowActive(main_window)
+    main_window.partner_list.setFocus()
+    QTest.keyClick(main_window.partner_list, Qt.Key.Key_Return)
+    assert main_window.edit_window.partner_id == 5
+
+
+def test_a_click_selects_the_card_under_the_pointer(main_window):
+    click(main_window, 2)
+    assert main_window.selected_partner_id() == 2
+    assert main_window.edit_button.isEnabled()
+
+
+def test_card_of_a_vanished_partner_is_not_opened(boundary_window, messages):
+    select(boundary_window, 7)
+    repository.delete_partner(7)
+    boundary_window.edit_button.click()
     assert messages.kinds() == ["Error"]
     assert "Партнёр не найден" in messages.last().text
-    assert main_window.table.rowCount() == 11
+    assert count(boundary_window) == 6
 
 
 # --- Проверка ввода и сообщения --------------------------------------------------------------
@@ -206,7 +315,7 @@ def test_invalid_input_shows_an_error_and_saves_nothing(main_window, messages, c
     assert messages.last().title == "Ошибка ввода данных"
     assert fragment in messages.last().text
     assert card.isVisible()
-    assert partners_count() == 12
+    assert partners_count() == 5
 
 
 def test_unselected_type_is_an_error(main_window, messages):
@@ -216,16 +325,16 @@ def test_unselected_type_is_an_error(main_window, messages):
     card.save_button.click()
     assert messages.kinds() == ["Error"]
     assert "Не выбран тип партнёра" in messages.last().text
-    assert partners_count() == 12
+    assert partners_count() == 5
 
 
 def test_duplicate_inn_is_reported(main_window, messages):
     card = open_valid_card(main_window)
-    fill_card(card, inn="5001234501")
+    fill_card(card, inn="7701234567")
     card.save_button.click()
     assert messages.kinds() == ["Error"]
     assert "ИНН уже есть" in messages.last().text
-    assert partners_count() == 12
+    assert partners_count() == 5
 
 
 def test_back_without_changes_closes_silently(main_window, messages):
@@ -250,7 +359,7 @@ def test_back_with_changes_warns_and_can_be_cancelled(main_window, messages):
     card.back_button.click()
     assert messages.kinds() == ["Warning", "Warning"]
     assert not card.isVisible()
-    assert partners_count() == 12
+    assert partners_count() == 5
 
 
 def test_closing_the_window_with_changes_also_warns(main_window, messages):
@@ -279,7 +388,7 @@ def test_all_three_message_kinds_have_their_own_icons(main_window, messages):
 def test_main_window_survives_an_unavailable_database(qapp, monkeypatch, messages):
     monkeypatch.setenv("PARTNERS_DSN", "postgresql://partners@127.0.0.1:1/partners")
     window = MainWindow()
-    assert window.table.rowCount() == 0
+    assert count(window) == 0
     assert messages.kinds() == ["Error"]
     assert "Проверьте, что сервер PostgreSQL запущен" in messages.last().text
     assert "1." in messages.last().text
@@ -302,22 +411,22 @@ def test_save_reports_a_database_outage(main_window, messages, monkeypatch):
 
 
 def test_partner_with_sales_cannot_be_deleted(main_window, messages):
-    main_window.table.selectRow(row_of(main_window, 1))
+    select(main_window, 1)
     main_window.delete_button.click()
     assert messages.kinds() == ["Warning", "Error"]
     assert "история продаж" in messages.last().text
-    assert partners_count() == 12
+    assert partners_count() == 5
 
 
-def test_partner_without_sales_is_deleted_after_confirmation(main_window, messages):
-    main_window.table.selectRow(row_of(main_window, 3))
+def test_partner_without_sales_is_deleted_after_confirmation(boundary_window, messages):
+    select(boundary_window, 7)
     messages.confirm = False
-    main_window.delete_button.click()
-    assert partners_count() == 12
+    boundary_window.delete_button.click()
+    assert partners_count() == 7
     messages.confirm = True
-    main_window.delete_button.click()
-    assert partners_count() == 11
-    assert main_window.table.rowCount() == 11
+    boundary_window.delete_button.click()
+    assert partners_count() == 6
+    assert count(boundary_window) == 6
     assert messages.kinds() == ["Warning", "Warning", "Information"]
 
 
@@ -325,33 +434,44 @@ def test_partner_without_sales_is_deleted_after_confirmation(main_window, messag
 
 
 def test_history_window_receives_the_partner_id(main_window):
-    main_window.table.selectRow(row_of(main_window, 4))
+    select(main_window, 4)
     main_window.history_button.click()
     window = main_window.history_window
     assert isinstance(window, PartnerHistoryWindow)
     assert window.partner_id == 4
-    assert window.windowTitle() == "CRM: История реализации продукции — Сибирский торг"
+    assert window.windowTitle() == "CRM: История реализации продукции — Альфа"
     assert [window.table.horizontalHeaderItem(i).text() for i in range(3)] == [
         "Наименование продукции",
         "Количество (шт.)",
         "Дата продажи",
     ]
     history = repository.list_partner_history(4)
-    assert window.table.rowCount() == len(history) == 5
+    assert window.table.rowCount() == len(history) == 1
     first = history[0]
-    assert window.table.item(0, 0).text() == first["product_name"]
-    assert window.table.item(0, 2).text() == first["sale_date"].strftime("%d.%m.%Y")
-    assert "49 999" in window.header.subtitle_label.text()
-    assert "5 %" in window.header.subtitle_label.text()
+    assert window.table.item(0, 0).text() == first["product_name"] == 'Монитор 27"'
+    assert window.table.item(0, 1).text() == "10"
+    assert window.table.item(0, 2).text() == "28.10.2023"
+    assert window.table.item(0, 4).text() == "182\u00a0000,00"
+    assert "ООО Альфа" in window.header.subtitle_label.text()
+    assert "0%" in window.header.subtitle_label.text()
     window.back_button.click()
     assert not window.isVisible()
 
 
-def test_history_period_filter(main_window):
-    main_window.table.selectRow(row_of(main_window, 1))
-    main_window.history_button.click()
-    window = main_window.history_window
+def test_history_header_shows_the_total_and_the_discount(boundary_window):
+    select(boundary_window, 2)
+    boundary_window.history_button.click()
+    subtitle = boundary_window.history_window.header.subtitle_label.text()
+    assert "10\u00a0000" in subtitle
+    assert "5%" in subtitle
+
+
+def test_history_period_filter(boundary_window):
+    select(boundary_window, 1)
+    boundary_window.history_button.click()
+    window = boundary_window.history_window
     total_rows = window.table.rowCount()
+    assert total_rows == 2
     window.period_check.setChecked(True)
     window.date_from.setDate(window.date_from.date().addYears(-10))
     window.date_to.setDate(window.date_to.date().addYears(-9))
@@ -363,15 +483,15 @@ def test_history_period_filter(main_window):
     assert "Записей:" in window.summary_label.text()
 
 
-def test_history_of_a_partner_without_sales_is_empty(main_window):
-    main_window.table.selectRow(row_of(main_window, 3))
-    main_window.history_button.click()
-    window = main_window.history_window
+def test_history_of_a_partner_without_sales_is_empty(boundary_window):
+    select(boundary_window, 7)
+    boundary_window.history_button.click()
+    window = boundary_window.history_window
     assert window.table.rowCount() == 0
-    assert "0 %" in window.header.subtitle_label.text()
+    assert "0%" in window.header.subtitle_label.text()
 
 
-def test_history_window_for_a_missing_partner_raises(qapp, demo_db):
+def test_history_window_for_a_missing_partner_raises(qapp, real_db):
     from app.db import PartnerNotFoundError
 
     with pytest.raises(PartnerNotFoundError):
@@ -380,24 +500,14 @@ def test_history_window_for_a_missing_partner_raises(qapp, demo_db):
         PartnerEditWindow(999)
 
 
-def test_html_in_partner_name_is_shown_as_text(qapp, demo_db, messages):
+def test_html_in_partner_name_is_shown_as_text(qapp, real_db, messages):
     data = repository.get_partner(1)
-    from app.models import PartnerData
-
-    repository.update_partner(
-        1,
-        PartnerData(
-            partner_type_id=data["partner_type_id"],
-            name="<b>Жирный</b> & <i>курсив</i>",
-            inn=data["inn"],
-            email=data["email"],
-            rating=data["rating"],
-        ),
-    )
+    repository.update_partner(1, repository_data(data, name="<b>Жирный</b> & <i>курсив</i>"))
     window = MainWindow()
-    row = row_of(window, 1)
-    assert window.table.item(row, 1).text() == "<b>Жирный</b> & <i>курсив</i>"
-    window.table.selectRow(row)
+    card = card_of(window, 1)
+    assert card.title_label.text() == "ООО | <b>Жирный</b> & <i>курсив</i>"
+    assert card.title_label.textFormat() == Qt.TextFormat.PlainText
+    select(window, 1)
     window.open_history_window()
     subtitle = window.history_window.header.subtitle_label
     assert subtitle.textFormat() == Qt.TextFormat.PlainText
@@ -493,26 +603,27 @@ def test_history_button_without_selection_does_nothing(main_window, messages):
     main_window.open_edit_window()
     assert main_window.history_window is None
     assert messages.messages == []
+    assert main_window.selected_partner_name() == ""
 
 
-def test_history_of_a_vanished_partner_is_not_opened(main_window, messages):
-    main_window.table.selectRow(row_of(main_window, 3))
-    repository.delete_partner(3)
-    main_window.history_button.click()
+def test_history_of_a_vanished_partner_is_not_opened(boundary_window, messages):
+    select(boundary_window, 7)
+    repository.delete_partner(7)
+    boundary_window.history_button.click()
     assert messages.kinds() == ["Error"]
-    assert main_window.table.rowCount() == 11
+    assert count(boundary_window) == 6
 
 
-def test_delete_of_a_vanished_partner_refreshes_the_list(main_window, messages):
-    main_window.table.selectRow(row_of(main_window, 3))
-    repository.delete_partner(3)
-    main_window.delete_button.click()
+def test_delete_of_a_vanished_partner_refreshes_the_list(boundary_window, messages):
+    select(boundary_window, 7)
+    repository.delete_partner(7)
+    boundary_window.delete_button.click()
     assert messages.kinds() == ["Warning", "Error"]
-    assert main_window.table.rowCount() == 11
+    assert count(boundary_window) == 6
 
 
 def test_history_window_reports_a_database_outage_on_reload(main_window, messages, monkeypatch):
-    main_window.table.selectRow(row_of(main_window, 4))
+    select(main_window, 4)
     main_window.history_button.click()
     window = main_window.history_window
     monkeypatch.setenv("PARTNERS_DSN", "postgresql://partners@127.0.0.1:1/partners")

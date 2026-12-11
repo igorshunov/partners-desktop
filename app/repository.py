@@ -104,7 +104,7 @@ SELECT s.sale_id,
        s.quantity,
        s.sale_date,
        pr.price,
-       s.quantity * pr.price AS sale_sum
+       s.amount AS sale_sum
 FROM sales_history AS s
 JOIN products AS pr ON pr.product_id = s.product_id
 WHERE s.partner_id = %(partner_id)s

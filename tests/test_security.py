@@ -10,7 +10,7 @@ from psycopg.rows import dict_row
 
 from app import repository
 from app.db import DataIntegrityError, connect, get_dsn
-from app.etl import DEMO_FILES, run_import
+from app.etl import run_import, run_source_set
 from app.materials import calculate_material_consumption
 from app.models import PartnerData
 from app.ui.main_window import MainWindow
@@ -71,7 +71,7 @@ def tables_still_exist(dsn):
 
 @pytest.mark.parametrize("payload", PAYLOADS)
 @pytest.mark.parametrize("field", ["name", "address", "director_name"])
-def test_text_fields_are_stored_verbatim(demo_db, payload, field):
+def test_text_fields_are_stored_verbatim(real_db, payload, field):
     before = table_counts()
     partner_id = repository.create_partner(make_partner(**{field: payload}))
     saved = repository.get_partner(partner_id)
@@ -80,47 +80,47 @@ def test_text_fields_are_stored_verbatim(demo_db, payload, field):
     after = table_counts()
     assert after["partners"] == before["partners"] + 1
     assert after["sales"] == before["sales"]
-    assert tables_still_exist(demo_db)
+    assert tables_still_exist(real_db)
 
 
 @pytest.mark.parametrize("payload", PAYLOADS)
-def test_email_and_phone_columns_store_payload_as_text(demo_db, payload):
+def test_email_and_phone_columns_store_payload_as_text(real_db, payload):
     email = payload.lower()[:200]
     partner_id = repository.create_partner(make_partner(email=email, phone=payload[:30]))
     saved = repository.get_partner(partner_id)
     assert saved["email"] == email
     assert saved["phone"] == payload[:30]
-    assert tables_still_exist(demo_db)
+    assert tables_still_exist(real_db)
 
 
 @pytest.mark.parametrize("payload", PAYLOADS)
-def test_inn_payload_is_refused_by_the_database_not_executed(demo_db, payload):
+def test_inn_payload_is_refused_by_the_database_not_executed(real_db, payload):
     before = table_counts()
     with pytest.raises(DataIntegrityError):
         repository.create_partner(make_partner(inn=payload[:12]))
     assert table_counts() == before
-    assert tables_still_exist(demo_db)
+    assert tables_still_exist(real_db)
 
 
 @pytest.mark.parametrize("payload", PAYLOADS)
-def test_update_stores_payload_as_text_and_changes_only_one_row(demo_db, payload):
+def test_update_stores_payload_as_text_and_changes_only_one_row(real_db, payload):
     before = table_counts()
     repository.update_partner(
-        4, make_partner(inn="5405456704", email="torg@sibtorg.example.com", name=payload)
+        4, make_partner(inn="7704567890", email="alpha@gmail.com", name=payload)
     )
     assert repository.get_partner(4)["name"] == payload
-    assert repository.get_partner(5)["name"] == "Уральские окна"
+    assert repository.get_partner(5)["name"] == "Сидоров И.И."
     assert table_counts() == before
 
 
 @pytest.mark.parametrize("payload", PAYLOADS)
-def test_search_treats_the_payload_as_a_literal_string(demo_db, payload):
+def test_search_treats_the_payload_as_a_literal_string(real_db, payload):
     assert repository.list_partners(payload) == []
     stored_id = repository.create_partner(make_partner(name=payload))
     found = repository.list_partners(payload)
     assert [partner["partner_id"] for partner in found] == [stored_id]
-    assert len(repository.list_partners()) == 13
-    assert tables_still_exist(demo_db)
+    assert len(repository.list_partners()) == 6
+    assert tables_still_exist(real_db)
 
 
 @pytest.mark.parametrize("payload", PAYLOADS)
@@ -138,7 +138,7 @@ def test_numeric_arguments_of_the_calculation_are_not_executed(app_db, reference
 
 
 @pytest.fixture
-def window(qapp, demo_db, messages):
+def window(qapp, real_db, messages):
     main = MainWindow()
     yield main
     main.close()
@@ -168,7 +168,7 @@ def test_card_text_fields_store_payload_as_text(window, messages, payload, field
     assert messages.kinds() == ["Information"]
     saved = repository.get_partner(card.saved_partner_id)
     assert saved[field] == clean_text(payload)
-    assert table_counts()["partners"] == 13
+    assert table_counts()["partners"] == 6
     assert tables_still_exist(get_dsn())
 
 
@@ -181,18 +181,18 @@ def test_card_format_fields_reject_the_payload_before_the_database(
     card.save_button.click()
     assert messages.kinds() == ["Error"]
     assert card.isVisible()
-    assert table_counts()["partners"] == 12
+    assert table_counts()["partners"] == 5
 
 
 @pytest.mark.parametrize("payload", PAYLOADS)
 def test_main_window_search_field_is_safe(window, messages, payload):
     window.search_edit.setText(payload)
     window.reload()
-    assert window.table.rowCount() == 0
+    assert window.partner_list.count() == 0
     assert messages.messages == []
     window.search_edit.setText("")
     window.reload()
-    assert window.table.rowCount() == 12
+    assert window.partner_list.count() == 5
 
 
 @pytest.mark.parametrize("payload", PAYLOADS)
@@ -204,7 +204,7 @@ def test_calculator_fields_reject_the_payload(window, messages, payload):
     calculator.calculate_button.click()
     assert messages.kinds() == ["Error"]
     assert calculator.result_label.text() == "—"
-    assert table_counts()["partners"] == 12
+    assert table_counts()["partners"] == 5
 
 
 # --- Импорт файлов ---------------------------------------------------------------------------
@@ -214,25 +214,26 @@ def test_import_stores_payloads_from_files_as_text(app_db, tmp_path):
     partners = tmp_path / "p.csv"
     products = tmp_path / "g.csv"
     sales = tmp_path / "s.csv"
-    rows = ["Тип;Наименование;ИНН;Email;Адрес;Директор"]
+    rows = ["Наименование;ИНН;Email;Адрес;Директор"]
     for index, payload in enumerate(PAYLOADS):
+        escaped = payload.replace(chr(34), chr(34) * 2)
         rows.append(
-            f'ООО;"{payload.replace(chr(34), chr(34) * 2)}";77000000{index:02d};'
-            f'p{index}@example.com;"{payload.replace(chr(34), chr(34) * 2)}";Иванов'
+            f'"ООО Тест {escaped}";77000000{index:02d};p{index}@example.com;"{escaped}";Иванов'
         )
     partners.write_text("\n".join(rows), encoding="utf-8")
     products.write_text("Название;Цена\nЛак;100\n", encoding="utf-8")
-    sales.write_text("Партнёр;Продукция;Количество;Дата\n", encoding="utf-8")
+    sales.write_text("Партнёр;Продукция;Количество;Дата;Сумма\n", encoding="utf-8")
     report = run_import(partners, products, sales, dsn=app_db)
     assert report.datasets[0].rows_loaded == len(PAYLOADS)
     with connect(app_db) as connection:
         names = {row["name"] for row in connection.execute("SELECT name FROM partners")}
-    assert names == {clean_text(payload) for payload in PAYLOADS}
+    assert names == {clean_text(f"Тест {payload}") for payload in PAYLOADS}
     assert tables_still_exist(app_db)
 
 
-def test_import_of_demo_files_leaves_every_table(app_db):
-    run_import(DEMO_FILES["partners"], DEMO_FILES["products"], DEMO_FILES["sales"], dsn=app_db)
+@pytest.mark.parametrize("code", ["68810", "59885"])
+def test_import_of_the_course_files_leaves_every_table(app_db, code):
+    run_source_set(code, dsn=app_db)
     assert tables_still_exist(app_db)
 
 
@@ -295,3 +296,10 @@ def test_no_commented_out_code_in_the_repository():
                 if looks_like_code(text):
                     suspicious.append(f"{path.relative_to(ROOT)}:{number}: {text}")
     assert suspicious == []
+
+
+def test_audit_document_is_up_to_date_with_the_code():
+    assert audit_sql.main.__module__ == "scripts.audit_sql"
+    document = (ROOT / "docs" / "sql-injection-audit.md").read_text(encoding="utf-8")
+    calls = audit_sql.audit()
+    assert audit_sql.render_document(document, calls) == document

@@ -3,17 +3,23 @@
 Конвейер: чтение файла (кодировка и разделитель определяются сами) -> сопоставление
 столбцов -> очистка строк -> отбраковка -> загрузка командой COPY в одной транзакции.
 
-Правила очистки: удаление лишних пробелов (TRIM), даты к виду ГГГГ-ММ-ДД, удаление
-дубликатов, отбраковка некорректных форматов (ИНН, email, телефон, рейтинг, цена,
-количество, дата) и строк с несуществующим партнёром или продуктом (битые внешние ключи).
-Отброшенные строки не теряются бесследно: они попадают в отчёт и в журнал app.log.
+Правила очистки: удаление лишних пробелов (TRIM), даты к виду ГГГГ-ММ-ДД, тип партнёра и
+название выделяются из наименования («ООО "Вектор"» -> ООО и Вектор), дубликаты, некорректные
+форматы (ИНН, email, телефон, цена, количество, сумма, дата) и строки с несуществующим
+партнёром или продуктом (битые внешние ключи). Отброшенные строки не теряются бесследно:
+они попадают в отчёт и в журнал app.log. Всё, что импорт исправил, тоже попадает в отчёт.
+
+Два набора файлов курса описаны в SOURCE_SETS:
+  68810 — partners_raw.csv, products_raw.csv, sales_history_raw.csv (рабочая база приложения);
+  59885 — import_partners.csv и import_sales.txt: файла продукции нет, номенклатура собирается
+          из названий в файле продаж.
 
 Если имена столбцов во входных файлах другие, достаточно дополнить словари
 PARTNER_COLUMNS, PRODUCT_COLUMNS и SALES_COLUMNS: в каждом ключ — поле таблицы,
 значение — допустимые заголовки столбца (регистр, пробелы, «_» и «-» не важны).
 
-Запуск:  python -m app.etl --demo   или
-         python -m app.etl --partners P.csv --products G.csv --sales S.csv [--replace]
+Запуск:  python -m app.etl --set 68810 [--replace]   или
+         python -m app.etl --partners P.csv [--products G.csv] --sales S.csv [--replace]
 """
 
 import argparse
@@ -22,6 +28,7 @@ import io
 import logging
 import re
 import sys
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -40,82 +47,111 @@ from app.validation import (
     parse_email,
     parse_inn,
     parse_optional_text,
-    parse_rating,
     parse_required_text,
 )
 
 logger = logging.getLogger("app.etl")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-DEMO_DIR = ROOT_DIR / "data" / "demo"
-DEMO_FILES = {
-    "partners": DEMO_DIR / "demo_partners.csv",
-    "products": DEMO_DIR / "demo_products.csv",
-    "sales": DEMO_DIR / "demo_sales_history.csv",
+DATA_DIR = ROOT_DIR / "data"
+
+
+@dataclass(frozen=True)
+class SourceSet:
+    """Файлы одного задания курса; products=None — отдельного файла продукции нет."""
+
+    partners: Path
+    products: Path | None
+    sales: Path
+
+
+SOURCE_SETS = {
+    "68810": SourceSet(
+        DATA_DIR / "task_68810" / "partners_raw.csv",
+        DATA_DIR / "task_68810" / "products_raw.csv",
+        DATA_DIR / "task_68810" / "sales_history_raw.csv",
+    ),
+    "59885": SourceSet(
+        DATA_DIR / "task_59885" / "import_partners.csv",
+        None,
+        DATA_DIR / "task_59885" / "import_sales.txt",
+    ),
 }
 
 # --- Сопоставление столбцов: поле таблицы -> допустимые заголовки в файле ---------------------
 PARTNER_COLUMNS: dict[str, tuple[str, ...]] = {
-    "source_id": ("id", "partner id", "partner_id", "id партнера", "код партнера", "код"),
-    "partner_type": ("partner type", "type", "тип", "тип партнера", "форма"),
-    "name": ("name", "partner name", "наименование", "название", "наименование партнера"),
+    "source_id": ("partner id", "id", "id партнера", "код партнера", "код"),
+    "name": (
+        "partner name",
+        "company name",
+        "name",
+        "наименование",
+        "название",
+        "наименование партнера",
+    ),
     "inn": ("inn", "инн"),
     "director_name": ("director", "director name", "директор", "фио директора"),
     "phone": ("phone", "телефон", "телефон компании", "тел"),
-    "email": ("email", "e mail", "почта", "email компании", "электронная почта"),
+    "email": ("email", "contact email", "e mail", "почта", "email компании", "электронная почта"),
     "address": ("address", "адрес", "юридический адрес"),
     "rating": ("rating", "рейтинг"),
 }
 PRODUCT_COLUMNS: dict[str, tuple[str, ...]] = {
-    "source_id": ("id", "product id", "id продукции", "код продукции", "артикул", "код"),
-    "name": ("name", "product name", "наименование", "название", "наименование продукции"),
+    "source_id": ("product id", "id", "id продукции", "код продукции", "артикул", "код"),
+    "name": ("product name", "name", "наименование", "название", "наименование продукции"),
     "price": ("price", "цена", "цена за единицу", "стоимость"),
-    "product_type": ("product type", "type", "тип", "тип продукции"),
 }
 SALES_COLUMNS: dict[str, tuple[str, ...]] = {
+    "source_id": ("sale id", "id", "id продажи", "номер продажи"),
     "partner_ref": ("partner id", "partner", "id партнера", "партнер", "партнёр", "инн партнера"),
-    "product_ref": ("product id", "product", "id продукции", "продукция", "наименование продукции"),
-    "quantity": ("quantity", "qty", "количество", "кол во", "количество (шт.)"),
+    "product_ref": (
+        "product id",
+        "product name",
+        "product",
+        "id продукции",
+        "продукция",
+        "наименование продукции",
+    ),
+    "quantity": ("quantity", "qty", "количество", "кол во"),
     "sale_date": ("sale date", "date", "дата", "дата продажи", "дата реализации"),
+    "amount": ("amount", "total amount", "сумма", "итоговая сумма", "сумма продажи"),
 }
-REQUIRED_PARTNER_FIELDS = ("partner_type", "name", "inn", "email")
+REQUIRED_PARTNER_FIELDS = ("name", "inn", "email")
+OPTIONAL_PARTNER_TITLES = {
+    "director_name": "директор",
+    "phone": "телефон",
+    "address": "адрес",
+    "rating": "рейтинг",
+}
 REQUIRED_PRODUCT_FIELDS = ("name", "price")
-REQUIRED_SALES_FIELDS = ("partner_ref", "product_ref", "quantity", "sale_date")
+REQUIRED_SALES_FIELDS = ("partner_ref", "product_ref", "quantity", "sale_date", "amount")
 
-# Написания типа партнёра, которые приводятся к значению справочника partner_types.
-PARTNER_TYPE_ALIASES = {
-    "закрытое акционерное общество": "ЗАО",
-    "общество с ограниченной ответственностью": "ООО",
-    "индивидуальный предприниматель": "ИП",
-    "открытое акционерное общество": "ОАО",
-    "публичное акционерное общество": "ПАО",
-    "акционерное общество": "АО",
-}
-
-ENCODINGS = ("utf-8-sig", "cp1251")
+ENCODINGS = (("utf-8-sig", "UTF-8"), ("cp1251", "Windows-1251 (файл не в UTF-8)"))
 DELIMITERS = ",;\t|"
-DATE_FORMATS = ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%Y.%m.%d", "%d.%m.%y")
-RUSSIAN_MONTHS = {
-    "января": 1,
-    "февраля": 2,
-    "марта": 3,
-    "апреля": 4,
-    "мая": 5,
-    "июня": 6,
-    "июля": 7,
-    "августа": 8,
-    "сентября": 9,
-    "октября": 10,
-    "ноября": 11,
-    "декабря": 12,
-}
+DELIMITER_NAMES = {"\t": "табуляция"}
+# Допустимые форматы даты: образец для strptime и название для отчёта.
+DATE_FORMATS = (
+    ("%Y-%m-%d", "ГГГГ-ММ-ДД"),
+    ("%d.%m.%Y", "ДД.ММ.ГГГГ"),
+    ("%d/%m/%Y", "ДД/ММ/ГГГГ"),
+    ("%d-%m-%Y", "ДД-ММ-ГГГГ"),
+    ("%Y/%m/%d", "ГГГГ/ММ/ДД"),
+    ("%Y.%m.%d", "ГГГГ.ММ.ДД"),
+)
 MIN_SALE_DATE = date(1990, 1, 1)
 MAX_SALE_DATE = date(2100, 12, 31)
 MAX_INT = 2_147_483_647
-MAX_PRICE = Decimal("9999999999.99")
+MAX_MONEY = Decimal("999999999999.99")
+CENT = Decimal("0.01")
+
+OPENING_QUOTES = {'"': '"', "«": "»", "„": "“", "“": "”"}
+# Латинские буквы, неотличимые от русских: в инициалах «A.B.» их заменяют русскими «А.В.».
+LATIN_LOOKALIKES = str.maketrans("ABCEHKMOPTX", "АВСЕНКМОРТХ")
+LATIN_INITIALS = re.compile(r"(?<![A-Za-z])(?:[ABCEHKMOPTX]\.){1,3}(?![A-Za-z])")
+CYRILLIC_LETTER = re.compile(r"[А-Яа-яЁё]")
+LEADING_DOTS = re.compile(r"^[.…]+\s*")
 
 SELECT_PARTNER_TYPES_SQL = "SELECT partner_type_id, name FROM partner_types"
-SELECT_PRODUCT_TYPES_SQL = "SELECT product_type_id, name FROM product_types"
 TRUNCATE_SQL = "TRUNCATE sales_history, products, partners RESTART IDENTITY"
 COPY_SQL = {
     "partners": (
@@ -124,17 +160,21 @@ COPY_SQL = {
     ),
     "products": "COPY products (product_id, product_type_id, name, price) FROM STDIN",
     "sales_history": (
-        "COPY sales_history (partner_id, product_id, quantity, sale_date) FROM STDIN"
+        "COPY sales_history (sale_id, partner_id, product_id, quantity, sale_date, amount) "
+        "FROM STDIN"
     ),
 }
 SELECT_MAX_PARTNER_ID_SQL = "SELECT COALESCE(MAX(partner_id), 0) AS max_id FROM partners"
 SELECT_MAX_PRODUCT_ID_SQL = "SELECT COALESCE(MAX(product_id), 0) AS max_id FROM products"
+SELECT_MAX_SALE_ID_SQL = "SELECT COALESCE(MAX(sale_id), 0) AS max_id FROM sales_history"
 # Идентификаторы вставлены явно (id из файла), поэтому счётчики нужно подвинуть вручную.
 RESET_SEQUENCE_SQL = (
     "SELECT setval(pg_get_serial_sequence('partners', 'partner_id'), "
     "(SELECT COALESCE(MAX(partner_id), 0) + 1 FROM partners), false)",
     "SELECT setval(pg_get_serial_sequence('products', 'product_id'), "
     "(SELECT COALESCE(MAX(product_id), 0) + 1 FROM products), false)",
+    "SELECT setval(pg_get_serial_sequence('sales_history', 'sale_id'), "
+    "(SELECT COALESCE(MAX(sale_id), 0) + 1 FROM sales_history), false)",
 )
 COUNT_SQL = {
     "partners": "SELECT COUNT(*) AS row_count FROM partners",
@@ -155,13 +195,32 @@ class RejectedRow:
 
 
 @dataclass
+class Table:
+    """Прочитанный файл: заголовки, строки с номерами и то, как файл был прочитан."""
+
+    path: Path
+    header: list[str]
+    rows: list[tuple[int, dict[str, str]]]
+    encoding: str
+    delimiter: str
+    trimmed_cells: int
+
+
+@dataclass
 class DatasetResult:
-    """Итог очистки одного файла: чистые строки и отбракованные с причинами."""
+    """Итог очистки одной таблицы: чистые строки, отбракованные с причинами и исправления."""
 
     name: str
+    source: str = ""
+    encoding: str = ""
+    delimiter: str = ""
     rows_read: int = 0
     rows: list[dict[str, Any]] = field(default_factory=list)
     rejected: list[RejectedRow] = field(default_factory=list)
+    fixes: list[tuple[int, str]] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    trimmed_cells: int = 0
+    date_formats: Counter = field(default_factory=Counter)
     rows_loaded: int = 0
     rows_in_database: int | None = None
 
@@ -174,29 +233,45 @@ class EtlReport:
         lines = ["Отчёт об импорте данных"]
         for dataset in self.datasets:
             lines.append("")
-            lines.append(f"Таблица {dataset.name}")
+            lines.append(f"Таблица {dataset.name}  <-  {dataset.source}")
+            if dataset.encoding:
+                delimiter = DELIMITER_NAMES.get(dataset.delimiter, f"«{dataset.delimiter}»")
+                lines.append(f"  кодировка файла: {dataset.encoding}; разделитель: {delimiter}")
             lines.append(f"  прочитано строк:   {dataset.rows_read}")
             lines.append(f"  загружено:         {dataset.rows_loaded}")
             lines.append(f"  отклонено:         {len(dataset.rejected)}")
             for rejected in dataset.rejected:
                 lines.append(f"    строка {rejected.line}: {rejected.reason}")
+            lines.extend(f"  примечание: {note}" for note in dataset.notes)
+            lines.extend(self.format_fixes(dataset))
             if dataset.rows_in_database is not None:
                 lines.append(
                     f"  строк в таблице после импорта (COUNT(*)): {dataset.rows_in_database}"
                 )
         return "\n".join(lines)
 
+    @staticmethod
+    def format_fixes(dataset: DatasetResult) -> list[str]:
+        lines = []
+        if dataset.trimmed_cells:
+            lines.append(f"    лишние пробелы убраны в ячейках: {dataset.trimmed_cells}")
+        if dataset.date_formats:
+            formats = ", ".join(f"{name} — {count}" for name, count in dataset.date_formats.items())
+            lines.append(f"    даты приведены к ГГГГ-ММ-ДД; форматы в файле: {formats}")
+        lines.extend(f"    строка {line}: {text}" for line, text in dataset.fixes)
+        return ["  исправлено при очистке:", *lines] if lines else []
+
 
 # --- Чтение файлов -------------------------------------------------------------------------
-def read_text_file(path: Path) -> str:
-    """Прочитать файл в UTF-8 (с BOM или без) либо в Windows-1251."""
+def decode_file(path: Path) -> tuple[str, str]:
+    """Прочитать файл в UTF-8 (с BOM или без), иначе в Windows-1251; вернуть текст и кодировку."""
     try:
         raw = path.read_bytes()
     except OSError as error:
         raise EtlError(f"Файл {path} не прочитан: {error.strerror}") from error
-    for encoding in ENCODINGS:
+    for encoding, label in ENCODINGS:
         try:
-            return raw.decode(encoding)
+            return raw.decode(encoding), label
         except UnicodeDecodeError:
             continue
     raise EtlError(f"Не удалось определить кодировку файла {path}")
@@ -210,21 +285,24 @@ def detect_delimiter(text: str) -> str:
     return best if header_line.count(best) else ","
 
 
-def read_table(path: Path) -> tuple[list[str], list[tuple[int, dict[str, str]]]]:
-    """Вернуть заголовки и строки (номер строки в файле, значения по заголовкам)."""
-    text = read_text_file(path)
-    reader = csv.reader(io.StringIO(text, newline=""), delimiter=detect_delimiter(text))
+def read_table(path: Path) -> Table:
+    """Прочитать файл: заголовки и строки (номер строки в файле, значения по заголовкам)."""
+    text, encoding = decode_file(path)
+    delimiter = detect_delimiter(text)
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
     try:
         header = [clean_text(name) for name in next(reader)]
     except StopIteration:
         raise EtlError(f"Файл {path} пуст") from None
     rows = []
+    trimmed_cells = 0
     for values in reader:
         if not any(clean_text(value) for value in values):
             continue
+        trimmed_cells += sum(1 for value in values if value != clean_text(value))
         padded = values + [""] * (len(header) - len(values))
         rows.append((reader.line_num, dict(zip(header, padded, strict=False))))
-    return header, rows
+    return Table(path, header, rows, encoding, delimiter, trimmed_cells)
 
 
 def normalise_header(text: str) -> str:
@@ -233,10 +311,10 @@ def normalise_header(text: str) -> str:
 
 
 def map_columns(
-    header: list[str], spec: Mapping[str, tuple[str, ...]], required: tuple[str, ...], source: str
+    table: Table, spec: Mapping[str, tuple[str, ...]], required: tuple[str, ...]
 ) -> dict[str, str]:
     """Сопоставить поля таблицы со столбцами файла; нехватка обязательного — EtlError."""
-    by_normal_name = {normalise_header(name): name for name in header}
+    by_normal_name = {normalise_header(name): name for name in table.header}
     mapping = {}
     for target, aliases in spec.items():
         for alias in aliases:
@@ -247,8 +325,9 @@ def map_columns(
     missing = [target for target in required if target not in mapping]
     if missing:
         raise EtlError(
-            f"В файле {source} не найдены столбцы для полей: {', '.join(missing)}. "
-            f"Есть столбцы: {', '.join(header)}. Дополните словарь сопоставления в app/etl.py."
+            f"В файле {table.path.name} не найдены столбцы для полей: {', '.join(missing)}. "
+            f"Есть столбцы: {', '.join(table.header)}. "
+            "Дополните словарь сопоставления в app/etl.py."
         )
     return mapping
 
@@ -269,54 +348,29 @@ def parse_source_id(text: str) -> int | None:
     return int(float(value))
 
 
-def parse_date(text: str) -> date:
-    """Дата в одном из распространённых форматов; в базу она уходит как ГГГГ-ММ-ДД."""
+def parse_date(text: str) -> tuple[date, str]:
+    """Дата в одном из форматов DATE_FORMATS; вернуть дату и название найденного формата."""
     value = clean_text(text)
-    value = re.split(r"[T ](?=\d{1,2}:\d{2})", value)[0]
-    parsed = None
-    for date_format in DATE_FORMATS:
+    for pattern, label in DATE_FORMATS:
         try:
-            parsed = datetime.strptime(value, date_format).date()
-            break
+            parsed = datetime.strptime(value, pattern).date()
         except ValueError:
             continue
-    if parsed is None:
-        parsed = parse_russian_date(value)
-    if parsed is None:
-        raise ValueError(f"дата «{value}» не распознана или не существует")
-    if not MIN_SALE_DATE <= parsed <= MAX_SALE_DATE:
-        raise ValueError(f"дата «{value}» вне допустимого диапазона")
-    return parsed
+        if not MIN_SALE_DATE <= parsed <= MAX_SALE_DATE:
+            raise ValueError(f"дата «{value}» вне допустимого диапазона")
+        return parsed, label
+    raise ValueError(f"дата «{value}» не распознана или не существует")
 
 
-def parse_russian_date(value: str) -> date | None:
-    """Даты вида «5 марта 2026» или «05 мар. 2026 г.»; неразобранное — None."""
-    match = re.fullmatch(r"(\d{1,2})\s+([а-яё]+)\.?\s+(\d{4})(?:\s*г\.?)?", value.casefold())
-    if not match:
-        return None
-    day, month_word, year = match.groups()
-    month = next(
-        (number for name, number in RUSSIAN_MONTHS.items() if name.startswith(month_word[:3])),
-        None,
-    )
-    if month is None:
-        return None
-    try:
-        return date(int(year), month, int(day))
-    except ValueError:
-        return None
-
-
-def parse_price(text: str) -> Decimal:
-    """Цена: допускаются пробелы-разделители, запятая как десятичный знак, «руб.», «₽»."""
-    value = re.sub(r"(?i)(руб\.?|р\.|₽|rub)", "", clean_text(text))
-    value = value.replace(" ", "").replace(",", ".")
+def parse_money(text: str, what: str) -> Decimal:
+    """Цена или сумма: неотрицательное число, пробелы-разделители и десятичная запятая допустимы."""
+    value = clean_text(text).replace(" ", "").replace(",", ".")
     if not re.fullmatch(r"\d+(\.\d+)?", value):
-        raise ValueError(f"цена «{clean_text(text)}» не является неотрицательным числом")
-    price = Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    if price > MAX_PRICE:
-        raise ValueError(f"цена «{clean_text(text)}» слишком велика")
-    return price
+        raise ValueError(f"{what} «{clean_text(text)}» не является неотрицательным числом")
+    money = Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP)
+    if money > MAX_MONEY:
+        raise ValueError(f"{what} «{clean_text(text)}» слишком велика")
+    return money
 
 
 def parse_quantity(text: str) -> int:
@@ -330,13 +384,56 @@ def parse_quantity(text: str) -> int:
     return quantity
 
 
-def resolve_type(text: str, type_ids: Mapping[str, int], what: str) -> int:
-    """Название типа -> идентификатор справочника (с учётом регистра и полных названий)."""
-    key = clean_text(text).casefold()
-    canonical = PARTNER_TYPE_ALIASES.get(key, key).casefold()
-    if canonical not in type_ids:
-        raise ValueError(f"неизвестный {what} «{clean_text(text)}»")
-    return type_ids[canonical]
+def parse_import_rating(text: str) -> tuple[int, str | None]:
+    """Рейтинг из файла: пусто — 0; дробное округляется до целого. Вернуть рейтинг и пояснение."""
+    value = clean_text(text).replace(",", ".")
+    if not value:
+        return 0, "рейтинг не указан, записан 0"
+    if not re.fullmatch(r"-?\d+(\.\d+)?", value):
+        raise ValueError(f"рейтинг «{clean_text(text)}» не является числом")
+    number = Decimal(value)
+    if number < 0:
+        raise ValueError(f"рейтинг «{clean_text(text)}» отрицателен; допустимы числа от 0")
+    rating = int(number.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    if rating > MAX_INT:
+        raise ValueError(f"рейтинг «{clean_text(text)}» слишком велик")
+    if rating != number:
+        return rating, f"рейтинг {clean_text(text)} округлён до целого {rating}"
+    return rating, None
+
+
+def strip_quotes(text: str) -> str:
+    """Убрать парные кавычки вокруг названия: "Вектор" и «Вектор» -> Вектор."""
+    if len(text) >= 2 and OPENING_QUOTES.get(text[0]) == text[-1]:
+        return text[1:-1].strip()
+    return text
+
+
+def fix_latin_initials(text: str) -> str:
+    """Заменить латинские двойники в инициалах русской фамилии: «Петров A.B.» -> «Петров А.В.»."""
+    if not CYRILLIC_LETTER.search(text):
+        return text
+    return LATIN_INITIALS.sub(lambda match: match.group().translate(LATIN_LOOKALIKES), text)
+
+
+def split_partner_name(full_name: str, type_ids: Mapping[str, int]) -> tuple[int, str, list[str]]:
+    """«ООО "Вектор"» -> (id типа «ООО», «Вектор», что исправлено); нет формы — ValueError."""
+    form, _, rest = full_name.partition(" ")
+    if form.casefold() not in type_ids:
+        raise ValueError(
+            f"в наименовании «{full_name}» нет организационно-правовой формы (ООО, ЗАО, ИП ...)"
+        )
+    causes = []
+    without_dots = LEADING_DOTS.sub("", rest)
+    if without_dots != rest:
+        causes.append("убраны точки перед названием")
+    without_quotes = strip_quotes(without_dots)
+    if without_quotes != without_dots:
+        causes.append("убраны кавычки")
+    name = fix_latin_initials(without_quotes)
+    if name != without_quotes:
+        causes.append("латинские буквы в инициалах заменены русскими")
+    return type_ids[form.casefold()], name, causes
 
 
 def error_text(error: Exception) -> str:
@@ -344,38 +441,76 @@ def error_text(error: Exception) -> str:
 
 
 # --- Очистка наборов данных ----------------------------------------------------------------
+def new_result(name: str, table: Table | None, source: str) -> DatasetResult:
+    result = DatasetResult(name, source=source)
+    if table is not None:
+        result.encoding = table.encoding
+        result.delimiter = table.delimiter
+        result.rows_read = len(table.rows)
+        result.trimmed_cells = table.trimmed_cells
+    return result
+
+
 def clean_partners(
-    rows: list[tuple[int, dict[str, str]]],
-    mapping: Mapping[str, str],
-    type_ids: Mapping[str, int],
+    table: Table, mapping: Mapping[str, str], type_ids: Mapping[str, int]
 ) -> DatasetResult:
-    result = DatasetResult("partners", rows_read=len(rows))
+    result = new_result("partners", table, table.path.name)
+    absent = [title for key, title in OPTIONAL_PARTNER_TITLES.items() if key not in mapping]
+    if absent:
+        result.notes.append(
+            f"в файле нет столбцов: {', '.join(absent)}; поля остаются пустыми, рейтинг равен 0"
+        )
     seen_inn: dict[str, int] = {}
     seen_email: dict[str, int] = {}
     seen_id: dict[int, int] = {}
-    for line, raw in rows:
+    for line, raw in table.rows:
         try:
+            full_name = parse_required_text("name", cell(raw, mapping, "name"))
+            type_id, name, causes = split_partner_name(full_name, type_ids)
+            phone_text = cell(raw, mapping, "phone")
+            rating, rating_note = parse_import_rating(cell(raw, mapping, "rating"))
+            rating_note = rating_note if "rating" in mapping else None
             clean = {
                 "source_id": parse_source_id(cell(raw, mapping, "source_id")),
-                "partner_type_id": resolve_type(
-                    cell(raw, mapping, "partner_type"), type_ids, "тип партнёра"
-                ),
-                "name": parse_required_text("name", cell(raw, mapping, "name")),
+                "partner_type_id": type_id,
+                "name": parse_required_text("name", name),
                 "inn": parse_inn(cell(raw, mapping, "inn")),
                 "director_name": parse_optional_text(
                     "director_name", cell(raw, mapping, "director_name")
                 ),
-                "phone": normalise_phone(cell(raw, mapping, "phone")),
+                "phone": normalise_phone(phone_text),
                 "email": parse_email(cell(raw, mapping, "email")),
                 "address": parse_optional_text("address", cell(raw, mapping, "address")),
-                "rating": parse_rating(cell(raw, mapping, "rating") or "0"),
+                "rating": rating,
             }
             reject_duplicates(clean, line, seen_inn, seen_email, seen_id)
         except (ValueError, ValidationError) as error:
             result.rejected.append(RejectedRow(line, error_text(error), raw))
             continue
         result.rows.append(clean)
+        note_partner_fixes(result, line, full_name, clean, causes, phone_text, rating_note)
     return result
+
+
+def note_partner_fixes(
+    result: DatasetResult,
+    line: int,
+    full_name: str,
+    clean: Mapping[str, Any],
+    causes: list[str],
+    phone_text: str,
+    rating_note: str | None,
+) -> None:
+    """Записать в отчёт всё, что очистка изменила в строке партнёра (кроме пробелов)."""
+    form = full_name.partition(" ")[0]
+    reason = f" ({'; '.join(causes)})" if causes else ""
+    result.fixes.append(
+        (line, f"наименование «{full_name}» -> тип {form}, название «{clean['name']}»{reason}")
+    )
+    if phone_text and clean["phone"] != phone_text:
+        result.fixes.append((line, f"телефон {phone_text} -> {clean['phone']}"))
+    if rating_note:
+        result.fixes.append((line, rating_note))
 
 
 def reject_duplicates(
@@ -401,24 +536,17 @@ def reject_duplicates(
         seen_id[source_id] = line
 
 
-def clean_products(
-    rows: list[tuple[int, dict[str, str]]],
-    mapping: Mapping[str, str],
-    type_ids: Mapping[str, int],
-) -> DatasetResult:
-    result = DatasetResult("products", rows_read=len(rows))
+def clean_products(table: Table, mapping: Mapping[str, str]) -> DatasetResult:
+    result = new_result("products", table, table.path.name)
     seen_name: dict[str, int] = {}
     seen_id: dict[int, int] = {}
-    for line, raw in rows:
+    for line, raw in table.rows:
         try:
-            type_text = cell(raw, mapping, "product_type")
             clean = {
                 "source_id": parse_source_id(cell(raw, mapping, "source_id")),
                 "name": parse_required_text("name", cell(raw, mapping, "name")),
-                "price": parse_price(cell(raw, mapping, "price")),
-                "product_type_id": (
-                    resolve_type(type_text, type_ids, "тип продукции") if type_text else None
-                ),
+                "price": parse_money(cell(raw, mapping, "price"), "цена"),
+                "product_type_id": None,
             }
             name_key = clean["name"].casefold()
             if name_key in seen_name:
@@ -435,6 +563,31 @@ def clean_products(
             result.rejected.append(RejectedRow(line, error_text(error), raw))
             continue
         result.rows.append(clean)
+    return result
+
+
+def derive_products(sales: Table, mapping: Mapping[str, str]) -> DatasetResult:
+    """Номенклатура из названий в файле продаж (отдельного файла продукции нет).
+
+    Цена за штуку — сумма, делённая на количество, в первой строке с этим названием.
+    """
+    result = new_result("products", None, "названия продукции из файла " + sales.path.name)
+    seen: set[str] = set()
+    for _line, raw in sales.rows:
+        name = cell(raw, mapping, "product_ref")
+        if not name or name.casefold() in seen:
+            continue
+        try:
+            quantity = parse_quantity(cell(raw, mapping, "quantity"))
+            amount = parse_money(cell(raw, mapping, "amount"), "сумма")
+        except ValueError:
+            continue
+        seen.add(name.casefold())
+        price = (amount / quantity).quantize(CENT, rounding=ROUND_HALF_UP)
+        result.rows.append(
+            {"source_id": None, "name": name, "price": price, "product_type_id": None}
+        )
+    result.rows_read = len(result.rows)
     return result
 
 
@@ -470,40 +623,73 @@ def resolve_product(ref: str, by_id: Mapping[int, dict], by_name: Mapping[str, d
 
 
 def clean_sales(
-    rows: list[tuple[int, dict[str, str]]],
+    table: Table,
     mapping: Mapping[str, str],
     partners: list[dict[str, Any]],
     products: list[dict[str, Any]],
+    *,
+    products_by_id: bool = True,
 ) -> DatasetResult:
-    result = DatasetResult("sales_history", rows_read=len(rows))
+    """Очистить продажи; products_by_id=False — продукт в файле назван текстом, а не номером."""
+    result = new_result("sales_history", table, table.path.name)
     partners_by_id = {partner["partner_id"]: partner for partner in partners}
     partners_by_inn = {partner["inn"]: partner for partner in partners}
-    products_by_id = {product["product_id"]: product for product in products}
+    ids = {product["product_id"]: product for product in products} if products_by_id else {}
     products_by_name = {product["name"].casefold(): product for product in products}
-    seen: dict[tuple, int] = {}
-    for line, raw in rows:
+    seen_key: dict[tuple, int] = {}
+    seen_id: dict[int, int] = {}
+    for line, raw in table.rows:
         try:
+            sale_date, date_format = parse_date(cell(raw, mapping, "sale_date"))
+            result.date_formats[date_format] += 1
+            quantity = parse_quantity(cell(raw, mapping, "quantity"))
+            amount = parse_money(cell(raw, mapping, "amount"), "сумма")
             partner = resolve_partner(
                 cell(raw, mapping, "partner_ref"), partners_by_id, partners_by_inn
             )
-            product = resolve_product(
-                cell(raw, mapping, "product_ref"), products_by_id, products_by_name
-            )
+            product = resolve_product(cell(raw, mapping, "product_ref"), ids, products_by_name)
             clean = {
+                "source_id": parse_source_id(cell(raw, mapping, "source_id")),
                 "partner_id": partner["partner_id"],
                 "product_id": product["product_id"],
-                "quantity": parse_quantity(cell(raw, mapping, "quantity")),
-                "sale_date": parse_date(cell(raw, mapping, "sale_date")),
+                "quantity": quantity,
+                "sale_date": sale_date,
+                "amount": amount,
             }
-            key = tuple(clean.values())
-            if key in seen:
-                raise ValueError(f"полный дубликат строки {seen[key]}")
-            seen[key] = line
+            reject_repeated_sale(clean, line, seen_key, seen_id)
         except (ValueError, ValidationError) as error:
             result.rejected.append(RejectedRow(line, error_text(error), raw))
             continue
         result.rows.append(clean)
+        expected = (product["price"] * quantity).quantize(CENT, rounding=ROUND_HALF_UP)
+        if amount != expected:
+            result.fixes.append(
+                (line, f"сумма {amount} не равна количество × цена = {expected}; записана из файла")
+            )
     return result
+
+
+def reject_repeated_sale(
+    clean: dict[str, Any], line: int, seen_key: dict[tuple, int], seen_id: dict[int, int]
+) -> None:
+    """Повтор номера продажи или полностью совпавшая строка — ValueError."""
+    source_id = clean["source_id"]
+    if source_id is not None and source_id in seen_id:
+        raise ValueError(
+            f"дубликат: номер продажи {source_id} уже есть в строке {seen_id[source_id]}"
+        )
+    key = (
+        clean["partner_id"],
+        clean["product_id"],
+        clean["quantity"],
+        clean["sale_date"],
+        clean["amount"],
+    )
+    if key in seen_key:
+        raise ValueError(f"полный дубликат строки {seen_key[key]}")
+    seen_key[key] = line
+    if source_id is not None:
+        seen_id[source_id] = line
 
 
 # --- Загрузка ------------------------------------------------------------------------------
@@ -518,40 +704,68 @@ def copy_rows(connection: psycopg.Connection, table: str, rows: list[tuple]) -> 
             copy.write_row(row)
 
 
+def clean_files(
+    partners_path: Path,
+    products_path: Path | None,
+    sales_path: Path,
+    type_ids: Mapping[str, int],
+    last_ids: tuple[int, int, int] = (0, 0, 0),
+) -> EtlReport:
+    """Прочитать и очистить файлы без обращения к базе.
+
+    type_ids — типы партнёров из справочника (название в нижнем регистре -> id);
+    last_ids — наибольшие уже занятые номера партнёров, продукции и продаж.
+    """
+    partner_table = read_table(partners_path)
+    sales_table = read_table(sales_path)
+    partner_map = map_columns(partner_table, PARTNER_COLUMNS, REQUIRED_PARTNER_FIELDS)
+    sales_map = map_columns(sales_table, SALES_COLUMNS, REQUIRED_SALES_FIELDS)
+    if products_path is None:
+        products = derive_products(sales_table, sales_map)
+    else:
+        product_table = read_table(products_path)
+        product_map = map_columns(product_table, PRODUCT_COLUMNS, REQUIRED_PRODUCT_FIELDS)
+        products = clean_products(product_table, product_map)
+    partners = clean_partners(partner_table, partner_map, type_ids)
+    assign_ids(partners.rows, "partner_id", last_ids[0])
+    assign_ids(products.rows, "product_id", last_ids[1])
+    sales = clean_sales(
+        sales_table,
+        sales_map,
+        partners.rows,
+        products.rows,
+        products_by_id=products_path is not None,
+    )
+    assign_ids(sales.rows, "sale_id", last_ids[2])
+    return EtlReport([partners, products, sales])
+
+
 def run_import(
     partners_path: Path,
-    products_path: Path,
+    products_path: Path | None,
     sales_path: Path,
     *,
     replace: bool = False,
     dsn: str | None = None,
 ) -> EtlReport:
-    """Прочитать, очистить и загрузить три файла в одной транзакции; вернуть отчёт."""
-    partner_header, partner_rows = read_table(partners_path)
-    product_header, product_rows = read_table(products_path)
-    sales_header, sales_rows = read_table(sales_path)
-    partner_map = map_columns(
-        partner_header, PARTNER_COLUMNS, REQUIRED_PARTNER_FIELDS, partners_path.name
-    )
-    product_map = map_columns(
-        product_header, PRODUCT_COLUMNS, REQUIRED_PRODUCT_FIELDS, products_path.name
-    )
-    sales_map = map_columns(sales_header, SALES_COLUMNS, REQUIRED_SALES_FIELDS, sales_path.name)
+    """Прочитать, очистить и загрузить файлы в одной транзакции; вернуть отчёт."""
     with session(dsn) as connection:
         if replace:
             connection.execute(TRUNCATE_SQL)
         partner_types = connection.execute(SELECT_PARTNER_TYPES_SQL).fetchall()
-        partner_type_ids = type_ids_by_name(partner_types, "partner_type_id")
-        product_types = connection.execute(SELECT_PRODUCT_TYPES_SQL).fetchall()
-        product_type_ids = type_ids_by_name(product_types, "product_type_id")
-        partners = clean_partners(partner_rows, partner_map, partner_type_ids)
-        products = clean_products(product_rows, product_map, product_type_ids)
-        max_partner_id = connection.execute(SELECT_MAX_PARTNER_ID_SQL).fetchone()["max_id"]
-        max_product_id = connection.execute(SELECT_MAX_PRODUCT_ID_SQL).fetchone()["max_id"]
-        assign_ids(partners.rows, "partner_id", max_partner_id)
-        assign_ids(products.rows, "product_id", max_product_id)
-        sales = clean_sales(sales_rows, sales_map, partners.rows, products.rows)
-        report = EtlReport([partners, products, sales])
+        last_ids = (
+            connection.execute(SELECT_MAX_PARTNER_ID_SQL).fetchone()["max_id"],
+            connection.execute(SELECT_MAX_PRODUCT_ID_SQL).fetchone()["max_id"],
+            connection.execute(SELECT_MAX_SALE_ID_SQL).fetchone()["max_id"],
+        )
+        report = clean_files(
+            partners_path,
+            products_path,
+            sales_path,
+            type_ids_by_name(partner_types, "partner_type_id"),
+            last_ids,
+        )
+        partners, products, sales = report.datasets
         try:
             copy_rows(connection, "partners", partner_copy_rows(partners.rows))
             copy_rows(connection, "products", product_copy_rows(products.rows))
@@ -572,6 +786,12 @@ def run_import(
             ]
     log_report(report)
     return report
+
+
+def run_source_set(code: str, *, replace: bool = False, dsn: str | None = None) -> EtlReport:
+    """Импортировать набор файлов задания курса из SOURCE_SETS («68810» или «59885»)."""
+    source = SOURCE_SETS[code]
+    return run_import(source.partners, source.products, source.sales, replace=replace, dsn=dsn)
 
 
 def partner_copy_rows(rows: list[dict[str, Any]]) -> list[tuple]:
@@ -597,7 +817,15 @@ def product_copy_rows(rows: list[dict[str, Any]]) -> list[tuple]:
 
 def sales_copy_rows(rows: list[dict[str, Any]]) -> list[tuple]:
     return [
-        (row["partner_id"], row["product_id"], row["quantity"], row["sale_date"]) for row in rows
+        (
+            row["sale_id"],
+            row["partner_id"],
+            row["product_id"],
+            row["quantity"],
+            row["sale_date"],
+            row["amount"],
+        )
+        for row in rows
     ]
 
 
@@ -621,9 +849,11 @@ def log_report(report: EtlReport) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Очистка и импорт данных в базу partners")
-    parser.add_argument("--demo", action="store_true", help="загрузить файлы из data/demo")
+    parser.add_argument(
+        "--set", choices=sorted(SOURCE_SETS), help="набор файлов задания курса из каталога data"
+    )
     parser.add_argument("--partners", type=Path, help="файл партнёров")
-    parser.add_argument("--products", type=Path, help="файл номенклатуры")
+    parser.add_argument("--products", type=Path, help="файл номенклатуры (необязателен)")
     parser.add_argument("--sales", type=Path, help="файл истории продаж")
     parser.add_argument("--replace", action="store_true", help="очистить таблицы перед импортом")
     parser.add_argument("--dsn", help="строка подключения (по умолчанию PARTNERS_DSN)")
@@ -633,21 +863,16 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.demo:
-        paths = DEMO_FILES
-    elif args.partners and args.products and args.sales:
-        paths = {"partners": args.partners, "products": args.products, "sales": args.sales}
-    else:
-        parser.error("укажите --demo либо все три файла: --partners, --products, --sales")
+    if not args.set and not (args.partners and args.sales):
+        parser.error("укажите --set либо файлы --partners и --sales (и по желанию --products)")
     setup_logging(console=False)
     try:
-        report = run_import(
-            paths["partners"],
-            paths["products"],
-            paths["sales"],
-            replace=args.replace,
-            dsn=args.dsn,
-        )
+        if args.set:
+            report = run_source_set(args.set, replace=args.replace, dsn=args.dsn)
+        else:
+            report = run_import(
+                args.partners, args.products, args.sales, replace=args.replace, dsn=args.dsn
+            )
     except (EtlError, DatabaseError) as error:
         print(f"Ошибка импорта: {error}", file=sys.stderr)
         return 1

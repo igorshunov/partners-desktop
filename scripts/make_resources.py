@@ -1,6 +1,7 @@
-"""Создаёт нейтральные файлы оформления: app/resources/app_icon.png и logo.png.
+"""Создаёт файлы оформления приложения: app/resources/app_icon.png (значок) и logo.png (логотип).
 
-Это временный нейтральный вариант: файлы можно заменить любыми другими с теми же именами,
+Значок и логотип — собственные: монограмма «П» в цветах руководства по стилю (чёрный, серый,
+белый) и надпись «Партнёры». Файлы можно заменить любыми другими с теми же именами,
 код приложения (app/ui/style.py) при этом менять не нужно.
 
 Запуск:  uv run python scripts/make_resources.py
@@ -16,10 +17,17 @@ os.environ.setdefault("QT_LOGGING_RULES", "qt.qpa.*=false;default.warning=false"
 from PySide6.QtCore import QRectF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter  # noqa: E402
 
-RESOURCES_DIR = Path(__file__).resolve().parent.parent / "app" / "resources"
-ACCENT = QColor("#2F4B7C")
-LIGHT = QColor("#FFFFFF")
-TEXT = QColor("#2F4B7C")
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from app.ui import style  # noqa: E402
+
+RESOURCES_DIR = ROOT / "app" / "resources"
+ACCENT = QColor("#262626")
+ACCENT_LIGHT = QColor(style.COLOR_BORDER)
+LIGHT = QColor(style.COLOR_BACKGROUND)
+TEXT = QColor(style.COLOR_TEXT)
+CAPTION = QColor(style.COLOR_TEXT_MUTED)
 
 
 def draw_monogram(painter: QPainter, rect: QRectF, letter: str) -> None:
@@ -27,7 +35,7 @@ def draw_monogram(painter: QPainter, rect: QRectF, letter: str) -> None:
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(ACCENT)
     painter.drawRoundedRect(rect, rect.width() * 0.22, rect.width() * 0.22)
-    painter.setBrush(QColor("#5C7DB8"))
+    painter.setBrush(ACCENT_LIGHT)
     painter.drawEllipse(
         rect.center().x() - rect.width() * 0.05,
         rect.top() + rect.height() * 0.12,
@@ -65,7 +73,7 @@ def make_logo() -> None:
     caption_font = QFont("Helvetica Neue")
     caption_font.setPixelSize(26)
     painter.setFont(caption_font)
-    painter.setPen(QColor("#6B7280"))
+    painter.setPen(CAPTION)
     painter.drawText(QRectF(138, 70, 380, 40), Qt.AlignmentFlag.AlignVCenter, "CRM для менеджеров")
     painter.end()
     image.save(str(RESOURCES_DIR / "logo.png"))

@@ -3,7 +3,8 @@
 #
 #   scripts/dev_db.sh start    создать (при необходимости) и запустить кластер в .devdb/
 #   scripts/dev_db.sh stop     остановить кластер
-#   scripts/dev_db.sh reset    пересоздать базу partners: schema.sql, seed_demo.sql, демо-импорт
+#   scripts/dev_db.sh reset [НОМЕР]  пересоздать базу: schema.sql, seed_reference.sql и импорт файлов
+#                              задания 68810 (база partners, по умолчанию) или 59885 (база partners_59885)
 #   scripts/dev_db.sh status   показать состояние кластера
 #   scripts/dev_db.sh dsn      напечатать строку подключения для PARTNERS_DSN
 #   scripts/dev_db.sh psql     открыть psql в базе partners
@@ -20,7 +21,7 @@ PGBIN="${PGBIN:-/opt/homebrew/bin}"
 PGDATA="${PARTNERS_DB_DIR:-$ROOT/.devdb}"
 PORT="${PARTNERS_DB_PORT:-55432}"
 SOCKET_DIR="${PARTNERS_DB_SOCKET:-/tmp}"
-DB_NAME="partners"
+DB_NAME="${PARTNERS_DB_NAME:-partners}"
 DB_ROLE="partners"
 DSN="postgresql://${DB_ROLE}@127.0.0.1:${PORT}/${DB_NAME}"
 
@@ -79,20 +80,26 @@ stop_cluster() {
 }
 
 reset_database() {
+    local source_set="${1:-68810}"
+    local db_name="$DB_NAME"
+    if [ "$source_set" != "68810" ]; then
+        db_name="${DB_NAME}_${source_set}"
+    fi
     start_cluster >/dev/null
-    dropdb -h "$SOCKET_DIR" -p "$PORT" -U "$DB_ROLE" --if-exists "$DB_NAME"
-    createdb -h "$SOCKET_DIR" -p "$PORT" -U "$DB_ROLE" "$DB_NAME"
-    psql -h "$SOCKET_DIR" -p "$PORT" -U "$DB_ROLE" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q \
-        -f "$ROOT/db/schema.sql" -f "$ROOT/db/seed_demo.sql"
-    (cd "$ROOT" && PARTNERS_DSN="$DSN" uv run python -m app.etl --demo)
-    psql -h "$SOCKET_DIR" -p "$PORT" -U "$DB_ROLE" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q \
+    dropdb -h "$SOCKET_DIR" -p "$PORT" -U "$DB_ROLE" --if-exists "$db_name"
+    createdb -h "$SOCKET_DIR" -p "$PORT" -U "$DB_ROLE" "$db_name"
+    psql -h "$SOCKET_DIR" -p "$PORT" -U "$DB_ROLE" -d "$db_name" -v ON_ERROR_STOP=1 -q \
+        -f "$ROOT/db/schema.sql" -f "$ROOT/db/seed_reference.sql"
+    (cd "$ROOT" && PARTNERS_DSN="postgresql://${DB_ROLE}@127.0.0.1:${PORT}/${db_name}" \
+        uv run python -m app.etl --set "$source_set")
+    psql -h "$SOCKET_DIR" -p "$PORT" -U "$DB_ROLE" -d "$db_name" -v ON_ERROR_STOP=1 -q \
         -f "$ROOT/db/verify_counts.sql"
 }
 
 case "${1:-}" in
     start) start_cluster ;;
     stop) stop_cluster ;;
-    reset) reset_database ;;
+    reset) reset_database "${2:-}" ;;
     status)
         adopt_running_port
         if cluster_running; then
@@ -114,7 +121,7 @@ case "${1:-}" in
         exec psql -h "$SOCKET_DIR" -p "$PORT" -U "$DB_ROLE" -d "$DB_NAME" -v ON_ERROR_STOP=1 "$@"
         ;;
     *)
-        echo "Использование: $0 start|stop|reset|status|dsn|psql|sql" >&2
+        echo "Использование: $0 start|stop|reset [68810|59885]|status|dsn|psql|sql" >&2
         exit 2
         ;;
 esac

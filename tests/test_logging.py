@@ -71,7 +71,7 @@ def test_keyboard_interrupt_is_left_to_the_previous_hook(tmp_path, monkeypatch):
     assert calls == [KeyboardInterrupt]
 
 
-def test_validation_failure_and_database_outage_are_logged(qapp, demo_db, messages, isolated_log):
+def test_validation_failure_and_database_outage_are_logged(qapp, real_db, messages, isolated_log):
     window = MainWindow()
     window.add_button.click()
     card = window.edit_window

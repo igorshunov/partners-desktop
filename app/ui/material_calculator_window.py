@@ -25,7 +25,7 @@ from app.ui.widgets import HeaderBar
 logger = logging.getLogger(__name__)
 
 TITLE = "CRM: Калькулятор расхода материалов"
-RESULT_PLACEHOLDER = "—"
+EMPTY_RESULT = "—"
 
 
 def parse_whole_number(text: str) -> int | None:
@@ -57,11 +57,10 @@ class MaterialCalculatorWindow(QDialog):
         self.quantity_edit = self.make_edit("Целое число больше 0, например 100")
         self.param_1_edit = self.make_edit("Положительное число, например 2,5")
         self.param_2_edit = self.make_edit("Положительное число, например 1,2")
-        self.result_label = QLabel(RESULT_PLACEHOLDER)
+        self.result_label = QLabel(EMPTY_RESULT)
         self.result_label.setObjectName("resultLabel")
         self.calculate_button = QPushButton("Рассчитать")
         self.back_button = QPushButton("Назад")
-        self.back_button.setProperty("secondary", True)
         self.build_layout()
         self.load_reference_lists()
 
@@ -73,13 +72,13 @@ class MaterialCalculatorWindow(QDialog):
 
     def build_layout(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(0, 0, 0, style.PAGE_MARGIN)
+        layout.setSpacing(style.SECTION_SPACING)
         layout.addWidget(
             HeaderBar("Калькулятор расхода материалов", "Расчёт сырья на партию с учётом брака")
         )
         form = QFormLayout()
-        form.setContentsMargins(20, 4, 20, 0)
+        form.setContentsMargins(style.PAGE_MARGIN, 4, style.PAGE_MARGIN, 0)
         form.setVerticalSpacing(10)
         form.addRow("Тип продукции", self.product_combo)
         form.addRow("Тип материала", self.material_combo)
@@ -93,16 +92,16 @@ class MaterialCalculatorWindow(QDialog):
         )
         formula.setObjectName("hintLabel")
         formula.setWordWrap(True)
-        formula.setContentsMargins(20, 0, 20, 0)
+        formula.setContentsMargins(style.PAGE_MARGIN, 0, style.PAGE_MARGIN, 0)
         layout.addWidget(formula)
         result_row = QHBoxLayout()
-        result_row.setContentsMargins(20, 0, 20, 0)
+        result_row.setContentsMargins(style.PAGE_MARGIN, 0, style.PAGE_MARGIN, 0)
         result_row.addWidget(QLabel("Необходимо материала:"))
         result_row.addWidget(self.result_label, 1)
         layout.addLayout(result_row)
         layout.addStretch(1)
         buttons = QHBoxLayout()
-        buttons.setContentsMargins(20, 0, 20, 0)
+        buttons.setContentsMargins(style.PAGE_MARGIN, 0, style.PAGE_MARGIN, 0)
         buttons.addStretch(1)
         buttons.addWidget(self.back_button)
         buttons.addWidget(self.calculate_button)
@@ -110,6 +109,7 @@ class MaterialCalculatorWindow(QDialog):
         self.calculate_button.clicked.connect(self.calculate)
         self.back_button.clicked.connect(self.reject)
         self.calculate_button.setDefault(True)
+        self.calculate_button.setProperty("primary", True)
 
     def load_reference_lists(self) -> None:
         try:
@@ -140,11 +140,11 @@ class MaterialCalculatorWindow(QDialog):
             if result == -1:
                 reason = explain_material_error(*arguments)
         except DatabaseError as error:
-            self.result_label.setText(RESULT_PLACEHOLDER)
+            self.result_label.setText(EMPTY_RESULT)
             show_error(self, describe_database_error(error), "Ошибка базы данных")
             return
         if result == -1:
-            self.result_label.setText(RESULT_PLACEHOLDER)
+            self.result_label.setText(EMPTY_RESULT)
             show_error(
                 self,
                 f"Расчёт невозможен: {reason or 'проверьте введённые значения'}\n\n"

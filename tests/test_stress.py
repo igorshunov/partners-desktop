@@ -24,9 +24,9 @@ FILL_PRODUCTS_SQL = """
 INSERT INTO products (name, price) SELECT 'Товар ' || n, 100 + n FROM generate_series(1, 50) AS n
 """
 FILL_SALES_SQL = """
-INSERT INTO sales_history (partner_id, product_id, quantity, sale_date)
+INSERT INTO sales_history (partner_id, product_id, quantity, sale_date, amount)
 SELECT 1 + (n %% (%s - 100)), 1 + (n %% 50), 1 + (n %% 997),
-       DATE '2024-01-01' + (n %% 900)
+       DATE '2024-01-01' + (n %% 900), (1 + (n %% 997)) * 100.00
 FROM generate_series(1, %s) AS n
 """
 
@@ -54,7 +54,7 @@ def test_list_of_thousands_of_partners_is_built_quickly(big_db, qapp, messages, 
     started = time.perf_counter()
     window = MainWindow()
     window_seconds = time.perf_counter() - started
-    assert window.table.rowCount() == PARTNERS
+    assert window.partner_list.count() == PARTNERS
     window.close()
     with capsys.disabled():
         print(
@@ -86,17 +86,17 @@ def test_thousands_of_discount_and_material_calls_do_not_crash(reference_ids):
         assert calculate_material_consumption(product, material, -index, 2.0, 3.0) == -1
 
 
-def test_opening_and_closing_cards_many_times_keeps_the_window_alive(demo_db, qapp, messages):
+def test_opening_and_closing_cards_many_times_keeps_the_window_alive(real_db, qapp, messages):
     window = MainWindow()
     for _ in range(60):
         window.add_button.click()
         card = window.edit_window
         card.back_button.click()
-        window.table.selectRow(2)
+        window.partner_list.setCurrentRow(2)
         window.edit_button.click()
         window.edit_window.back_button.click()
         window.history_button.click()
         window.history_window.back_button.click()
     assert messages.messages == []
-    assert window.table.rowCount() == 12
+    assert window.partner_list.count() == 5
     window.close()
