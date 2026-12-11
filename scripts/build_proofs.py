@@ -46,6 +46,7 @@ class Proof:
     command: list[str]
     tasks: tuple[int, ...]
     env: dict | None = None
+    docs_name: str | None = None
 
 
 def run(command: list[str], env: dict | None = None, check: bool = True) -> str:
@@ -70,7 +71,7 @@ def save(proof: Proof, output: str) -> None:
     """Записать «$ команда» и вывод в docs/proofs и в папки заданий."""
     text = f"$ {proof.shown}\n{output}\n"
     PROOFS_DIR.mkdir(parents=True, exist_ok=True)
-    (PROOFS_DIR / proof.filename).write_text(text, encoding="utf-8")
+    (PROOFS_DIR / (proof.docs_name or proof.filename)).write_text(text, encoding="utf-8")
     folders = all_task_folders()
     for task_id in proof.tasks:
         (folders[task_id] / proof.filename).write_text(text, encoding="utf-8")
@@ -83,10 +84,16 @@ def execute(proof: Proof) -> str:
     return output
 
 
-def sql_proof(filename: str, sql_file: str, database: str, tasks: tuple[int, ...]) -> Proof:
+def sql_proof(
+    filename: str,
+    sql_file: str,
+    database: str,
+    tasks: tuple[int, ...],
+    docs_name: str | None = None,
+) -> Proof:
     shown = f"psql -d {database} -f {sql_file}"
     command = [DEV_DB, "sql", "-f", sql_file]
-    return Proof(filename, shown, command, tasks, {"PARTNERS_DB_NAME": database})
+    return Proof(filename, shown, command, tasks, {"PARTNERS_DB_NAME": database}, docs_name)
 
 
 def clean_task_folders() -> None:
@@ -130,23 +137,29 @@ def schema_proofs() -> None:
 
 def import_proofs() -> None:
     """Загрузка файлов обоих наборов и проверочные запросы к каждой из баз."""
-    for source_set, database, import_tasks in (
-        ("68810", "partners", (68810,)),
-        ("59885", "partners_59885", (59885,)),
-    ):
+    sets = (("68810", "partners", (68810,)), ("59885", "partners_59885", (59885,)))
+    for source_set, database, tasks in sets:
         reset = [DEV_DB, "reset"] if source_set == "68810" else [DEV_DB, "reset", source_set]
-        shown = f"{DEV_DB} reset" if source_set == "68810" else f"{DEV_DB} reset {source_set}"
+        shown = " ".join(reset)
         output = run(reset)
         output = "\n".join(line for line in output.splitlines() if not line.startswith("NOTICE:"))
-        save(Proof("результат-импорта.txt", shown, reset, import_tasks), output)
-        counts = sql_proof(
-            "результат-проверки-count.txt", "db/verify_counts.sql", database, import_tasks
+        save(
+            Proof(
+                "результат-импорта.txt",
+                shown,
+                reset,
+                tasks,
+                None,
+                f"результат-импорта-{source_set}.txt",
+            ),
+            output,
         )
-        execute(counts)
-        cleaning = sql_proof(
-            "результат-проверки-очистки.txt", "db/verify_cleaning.sql", database, import_tasks
-        )
-        execute(cleaning)
+        for name, sql_file in (
+            ("результат-проверки-count", "db/verify_counts.sql"),
+            ("результат-проверки-очистки", "db/verify_cleaning.sql"),
+        ):
+            docs_name = f"{name}-{source_set}.txt"
+            execute(sql_proof(f"{name}.txt", sql_file, database, tasks, docs_name))
 
 
 def console_proofs() -> None:
@@ -157,9 +170,9 @@ def console_proofs() -> None:
         ("history", "результат-консоли-история.txt", (68806,)),
     )
     for name, filename, tasks in commands:
-        shown = f"uv run python scripts/console_demo.py {name}"
+        shown = f"uv run python scripts/console_run.py {name}"
         execute(
-            Proof(filename, shown, ["uv", "run", "python", "scripts/console_demo.py", name], tasks)
+            Proof(filename, shown, ["uv", "run", "python", "scripts/console_run.py", name], tasks)
         )
 
 
@@ -221,13 +234,20 @@ def scenario_proofs() -> None:
     save(Proof("фрагмент-app.log.txt", "cat app.log  (фрагмент)", [], (68805, 68809)), excerpt)
 
 
+def rules_proof() -> None:
+    shown = "uv run python scripts/etl_rules_check.py"
+    command = ["uv", "run", "python", "scripts/etl_rules_check.py"]
+    execute(Proof("результат-правил-очистки.txt", shown, command, (59885, 68810)))
+
+
 def queries_proof() -> None:
     execute(sql_proof("результат-queries.txt", "db/queries.sql", "partners", (59886,)))
 
 
 def hand_in_copies() -> None:
     """ER-диаграмма и копии файлов, которые задания просят сдать."""
-    run(["uv", "run", "python", "scripts/build_er.py"])
+    er_output = run(["uv", "run", "python", "scripts/build_er.py"])
+    save(Proof("результат-er.txt", "uv run python scripts/build_er.py", [], (59883,)), er_output)
     folders = all_task_folders()
     copies = (
         (DOCS / "er.pdf", 59883, "er.pdf"),
@@ -243,7 +263,7 @@ def hand_in_copies() -> None:
     print("  скопированы: er.pdf, er.png, schema.sql, queries.sql, аудит", flush=True)
 
 
-def full_suite_proof() -> None:
+def full_suite_proof(check: bool = True) -> None:
     shown = "uv run pytest --cov=app --cov-report=term-missing"
     command = [
         "uv",
@@ -254,7 +274,8 @@ def full_suite_proof() -> None:
         "-p",
         "no:cacheprovider",
     ]
-    execute(Proof("результат-всех-тестов.txt", shown, command, (68801, 68813)))
+    proof = Proof("результат-всех-тестов.txt", shown, command, (68801, 68813))
+    save(proof, run(command, check=check))
 
 
 def collect_proofs() -> None:
@@ -265,6 +286,7 @@ def collect_proofs() -> None:
     schema_proofs()
     print("2. Консольные запуски, тесты, ruff, аудит", flush=True)
     console_proofs()
+    rules_proof()
     test_proofs()
     style_proofs()
     print("3. Сценарий со снимками окон", flush=True)
@@ -273,10 +295,17 @@ def collect_proofs() -> None:
     run([DEV_DB, "reset"])
     queries_proof()
     hand_in_copies()
+    run([DEV_DB, "reset"])
 
 
 def finish_proofs() -> None:
+    """Вывод полного набора тестов попадает в README, а README проверяет сам набор тестов.
+
+    Поэтому первый прогон служит только для создания файла (его результат не проверяется),
+    затем README подставляют вывод, и второй прогон должен пройти полностью.
+    """
     print("5. Подстановка вывода в README, полный набор тестов", flush=True)
+    full_suite_proof(check=False)
     render_all()
     full_suite_proof()
     render_all()

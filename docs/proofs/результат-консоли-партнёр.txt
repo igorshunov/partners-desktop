@@ -1,4 +1,4 @@
-$ uv run python scripts/console_demo.py partner
+$ uv run python scripts/console_run.py partner
 Данные партнёра, дополненные суммой продаж и скидкой
 № 1: ООО Вектор, ИНН 7701234567, email vector@mail.ru, продано 2 шт., скидка 0 %
 № 3: АО Технолоджис, ИНН 5003456789, email info@techno.ru, продано 3 шт., скидка 0 %

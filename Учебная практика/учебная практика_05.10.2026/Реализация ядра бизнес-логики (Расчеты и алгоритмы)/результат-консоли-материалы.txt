@@ -1,4 +1,4 @@
-$ uv run python scripts/console_demo.py materials
+$ uv run python scripts/console_run.py materials
 Расчёт материалов: тип продукции, тип материала, количество, параметр 1, параметр 2
 обычный расчёт                   (1, 1, 10, 2.0, 3.0) -> 73
 округление вверх (73,08 -> 74)   (1, 2, 10, 2.0, 3.0) -> 74

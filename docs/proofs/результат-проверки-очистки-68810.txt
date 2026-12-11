@@ -1,0 +1,54 @@
+$ psql -d partners -f db/verify_cleaning.sql
+ untrimmed_partner_fields 
+--------------------------
+                        0
+(1 row)
+
+ dirty_partner_names 
+---------------------
+                   0
+(1 row)
+
+ untrimmed_product_names 
+-------------------------
+                       0
+(1 row)
+
+ sales_without_partner 
+-----------------------
+                     0
+(1 row)
+
+ sales_without_product 
+-----------------------
+                     0
+(1 row)
+
+ duplicate_partners 
+--------------------
+                  0
+(1 row)
+
+ duplicate_emails 
+------------------
+                0
+(1 row)
+
+ duplicate_sales_rows 
+----------------------
+                    0
+(1 row)
+
+ first_sale | last_sale  | first_sale_iso 
+------------+------------+----------------
+ 2023-10-25 | 2023-10-30 | 2023-10-25
+(1 row)
+
+ partner_id | partner_type |     name     | phone |      email       | rating 
+------------+--------------+--------------+-------+------------------+--------
+          1 | ООО          | Вектор       |       | vector@mail.ru   |      0
+          2 | ИП           | Петров А.В.  |       | petrov@yandex.ru |      0
+          3 | АО           | Технолоджис  |       | info@techno.ru   |      0
+          4 | ООО          | Альфа        |       | alpha@gmail.com  |      0
+          5 | ИП           | Сидоров И.И. |       | sidorov@llc.ru   |      0
+(5 rows)

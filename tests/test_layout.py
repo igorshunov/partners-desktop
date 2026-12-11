@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LINK_PATTERN = re.compile(r"!?\[[^\]]*\]\(([^)\s]+(?:%28[^)\s]*)?)\)")
 MARKDOWN_FILES = [ROOT / "README.md", ROOT / "data" / "README.md"]
 MARKDOWN_FILES += sorted(ROOT.glob("Учебная практика/*/*/README.md"))
-README_FILES = [ROOT / "README.md", *sorted(ROOT.glob("Учебная практика/*/*/README.md"))]
+README_FILES = [*MARKDOWN_FILES[:2], *sorted(ROOT.glob("Учебная практика/*/*/README.md"))]
 DOCUMENTS = [*MARKDOWN_FILES, ROOT / "docs" / "sql-injection-audit.md"]
 COPIES = (
     (59883, "er.pdf", ROOT / "docs" / "er.pdf"),

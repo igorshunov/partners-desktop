@@ -191,8 +191,8 @@ class PartnerEditWindow(QDialog):
         except DatabaseError as error:
             show_error(self, describe_database_error(error), "Ошибка базы данных")
             return
-        verb = "добавлен" if self.partner_id is None else "обновлён"
-        show_info(self, f"Партнёр «{data.name}» {verb} в базе данных.", "Партнёр сохранён")
+        outcome = "добавлен в базу данных" if self.partner_id is None else "обновлён в базе данных"
+        show_info(self, f"Партнёр «{data.name}» {outcome}.", "Партнёр сохранён")
         self.saved_partner_id = saved_id
         self.partner_saved.emit(saved_id)
         self.accept()

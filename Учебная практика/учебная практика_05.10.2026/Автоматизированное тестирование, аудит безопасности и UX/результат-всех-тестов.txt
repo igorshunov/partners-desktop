@@ -1,0 +1,61 @@
+$ uv run pytest --cov=app --cov-report=term-missing
+============================= test session starts ==============================
+platform darwin -- Python 3.12.13, pytest-9.2.0, pluggy-1.7.0
+rootdir: /Users/igor/projects/college/partners-desktop
+configfile: pyproject.toml
+testpaths: tests
+plugins: cov-7.1.0
+collected 588 items
+
+tests/test_console_run.py ......                                         [  1%]
+tests/test_db.py ......                                                  [  2%]
+tests/test_discount.py ..................                                [  5%]
+tests/test_etl.py ...................................................... [ 14%]
+..................................................                       [ 22%]
+tests/test_etl_rules_check.py .                                          [ 22%]
+tests/test_layout.py ................................................... [ 31%]
+..........................                                               [ 36%]
+tests/test_logging.py .........                                          [ 37%]
+tests/test_materials.py ..............................                   [ 42%]
+tests/test_queries_sql.py ...                                            [ 43%]
+tests/test_repository.py ...........................................     [ 50%]
+tests/test_scenario.py .                                                 [ 50%]
+tests/test_security.py ................................................. [ 59%]
+........................................................................ [ 71%]
+.........................................................                [ 80%]
+tests/test_stress.py 
+СТРЕСС: партнёров 3000, продаж 150000; запрос списка 0.05 с, окно со списком 1.10 с
+....                                                [ 81%]
+tests/test_style_guide.py ....                                           [ 82%]
+tests/test_ui.py ....................................................... [ 91%]
+...                                                                      [ 92%]
+tests/test_validation.py ..............................................  [100%]
+
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.12.13-final-0 _______________
+
+Name                                   Stmts   Miss  Cover   Missing
+--------------------------------------------------------------------
+app/__init__.py                            1      0   100%
+app/db.py                                 40      0   100%
+app/discount.py                            8      0   100%
+app/etl.py                               470      0   100%
+app/logging_setup.py                      39      0   100%
+app/materials.py                          58      0   100%
+app/models.py                             11      0   100%
+app/repository.py                        102      0   100%
+app/ui/__init__.py                         0      0   100%
+app/ui/dialogs.py                         29      0   100%
+app/ui/formatting.py                      11      0   100%
+app/ui/main_window.py                    190      0   100%
+app/ui/material_calculator_window.py     108      0   100%
+app/ui/partner_card.py                    42      0   100%
+app/ui/partner_edit_window.py            137      0   100%
+app/ui/partner_history_window.py         107      0   100%
+app/ui/style.py                           56      0   100%
+app/ui/testing.py                         44      0   100%
+app/ui/widgets.py                         22      0   100%
+app/validation.py                         82      0   100%
+--------------------------------------------------------------------
+TOTAL                                   1557      0   100%
+============================= 588 passed in 17.25s =============================

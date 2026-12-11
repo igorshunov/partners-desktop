@@ -2,4 +2,4 @@ $ uv run ruff check .
 All checks passed!
 
 $ uv run ruff format --check .
-68 files already formatted
+71 files already formatted

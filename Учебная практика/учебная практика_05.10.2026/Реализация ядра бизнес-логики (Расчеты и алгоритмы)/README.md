@@ -4,33 +4,59 @@
 
 ## Задание
 
-Реализовать две независимые функции бэкенда: расчёт накопительной скидки по общему количеству проданного товара (< 10 000 — 0 %, 10 000–49 999 — 5 %, 50 000–299 999 — 10 %, ≥ 300 000 — 15 %) и калькулятор расхода сырья `ceil(количество × параметр 1 × параметр 2 × коэффициент типа продукции × (1 + процент брака / 100))`. Метод материалов принимает ID типов продукции и материала, читает справочники БД, а при несуществующих ID или отрицательных параметрах возвращает `-1`. Строго одна команда на строку, идентификаторы в выбранном стиле.
+На бэкенде приложения реализовать две независимые функции: расчёт накопительной скидки партнёра и калькулятор расхода сырья для
+производства. **Скидка:** процент индивидуальной скидки по общему количеству проданного товара (из БД): меньше 10 000 шт. — 0 %,
+10 000–49 999 — 5 %, 50 000–299 999 — 10 %, 300 000 и более — 15 %. **Материалы:** метод расчёта сырья с учётом брака по формуле
+`Расход = ⌈Количество продукции × Параметр 1 × Параметр 2 × Коэффициент типа продукции × (1 + Процент брака / 100)⌉`; метод принимает ID
+типов продукции и материала, делает запросы в БД к соответствующим справочникам, а при несуществующих ID или отрицательных параметрах
+строго возвращает `-1` вместо падения программы. **Оформление:** строго одна команда на строку, идентификаторы соответствуют выбранному
+стилю программирования.
 
 ## Что сделано
 
-Две функции независимы друг от друга и от интерфейса:
+Две функции независимы друг от друга и от интерфейса — обычный Python без Qt.
 
-- **Скидка** — `calculate_partner_discount(total_quantity)` в `app/discount.py`; общее количество проданного
-  берёт из БД `repository.get_partner_with_discount` (`SUM(quantity)` и `LEFT JOIN`).
-- **Материалы** — `calculate_material_consumption(product_type_id, material_type_id, quantity, param_1, param_2)`
-  в `app/materials.py`: коэффициент и процент брака читаются из таблиц `product_types` и `material_types`;
-  несуществующие ID, отрицательные (и нулевые, нечисловые) параметры и количество ≤ 0 дают `-1`, программа не падает;
-  арифметика в `Decimal`, чтобы погрешность дробных чисел не меняла результат округления вверх.
-
-Покрытие обоих модулей тестами — 100 % по строкам и ветвлениям. Стиль: `snake_case`, одна команда на строку
-(проверяет `ruff`).
+- **Скидка** — `calculate_partner_discount(total_quantity)` в `app/discount.py`: по общему числу штук возвращает целый процент
+  (0, 5, 10 или 15); `None` — партнёр без продаж (`SUM(quantity) IS NULL`) — даёт 0 %. Общее количество проданного функция получает
+  из БД через `repository.get_partner_with_discount` (запрос с `SUM(quantity)` и `LEFT JOIN`, подробности — в задании «Интеграция с БД и
+  агрегация данных»).
+- **Материалы** — `calculate_material_consumption(product_type_id, material_type_id, quantity, param_1, param_2)` в `app/materials.py`:
+  коэффициент типа продукции и процент брака читаются запросами `%s` из таблиц `product_types` и `material_types`; несуществующие ID,
+  отрицательные (и нулевые, нечисловые) параметры и количество не больше нуля дают `-1`, программа не падает, причина записывается
+  в журнал. Формула считается в три шага (расход на единицу = `param_1 × param_2 × коэффициент`, чистый расход = расход на единицу ×
+  `quantity`, итог = чистый расход × `(1 + брак / 100)`, затем `ceil`) — это то же выражение, что в задании, так как умножение
+  переставляется; арифметика ведётся в `Decimal`, чтобы погрешность двоичных дробей не изменила округление вверх. Недоступная СУБД под
+  `-1` не маскируется: поднимается `DatabaseUnavailableError`.
+- **Справочники материалов.** Коэффициенты типов продукции и проценты брака материалов — собственные учебные значения приложения: в
+  материалах курса они нигде не заданы (`db/seed_reference.sql`; типы называются «Тип продукции 1…4» и «Материал 1…4»). Пример: 10
+  штук при параметрах 2 и 3, тип продукции 1 и материал 1 дают 73.
+- **Оформление.** Имена `snake_case`, на строке одна команда: это проверяет `ruff` (правила `E701`/`E702`/`E703` и группа `N`).
+- **Тесты.** `tests/test_discount.py` — границы 9999, 10000, 49999, 50000, 300000 и крайние случаи, `tests/test_materials.py` — расчёт
+  и все случаи `-1`; покрытие обоих модулей — 100 % по строкам и по ветвлениям (столбцы `Branch` и `BrPart` в выводе ниже).
 
 ## Где в репозитории
 
 - [app/discount.py](../../../app/discount.py), [app/materials.py](../../../app/materials.py) — функции;
-- [tests/test_discount.py](../../../tests/test_discount.py), [tests/test_materials.py](../../../tests/test_materials.py) — тесты.
+- [app/repository.py](../../../app/repository.py) — получение общего объёма продаж из БД и скидки партнёра (`get_partner_with_discount`);
+- [db/seed_reference.sql](../../../db/seed_reference.sql) — справочники типов продукции и материалов;
+- [tests/test_discount.py](../../../tests/test_discount.py), [tests/test_materials.py](../../../tests/test_materials.py) — тесты;
+- [scripts/console_run.py](../../../scripts/console_run.py) — консольный запуск обеих функций (команды `discount` и `materials`).
 
 ## Как проверить
 
-Нужна база с демонстрационными данными: `scripts/dev_db.sh reset` и переменная окружения `PARTNERS_DSN` (см. [README репозитория](../../../README.md)).
+Скидку можно проверить без базы данных. Для материалов нужна база со справочниками: `scripts/dev_db.sh reset` (или `createdb partners`,
+`psql -d partners -f db/schema.sql -f db/seed_reference.sql`, `export PARTNERS_DSN=...`; подробности — в
+[README репозитория](../../../README.md)).
 
+### Скидка
+
+```bash
+uv run python scripts/console_run.py discount
+```
+
+<!-- вывод: результат-консоли-скидка.txt -->
 ```console
-$ uv run python scripts/console_demo.py discount
+$ uv run python scripts/console_run.py discount
 Скидка по общему количеству проданных штук
   всего, шт. | скидка
            0 | 0 %
@@ -42,9 +68,59 @@ $ uv run python scripts/console_demo.py discount
       300000 | 15 %
   нет продаж | 0 %
 ```
+<!-- /вывод -->
 
+```bash
+uv run pytest tests/test_discount.py -v --cov=app.discount --cov-branch --cov-report=term-missing
+```
+
+Начало вывода — пять границ из задания, конец — покрытие; полный вывод — в [результат-тестов-скидка.txt](результат-тестов-скидка.txt):
+
+<!-- вывод: результат-тестов-скидка.txt голова=14 хвост=9 -->
 ```console
-$ uv run python scripts/console_demo.py materials
+$ uv run pytest tests/test_discount.py -v --cov=app.discount --cov-branch --cov-report=term-missing
+============================= test session starts ==============================
+platform darwin -- Python 3.12.13, pytest-9.2.0, pluggy-1.7.0 -- /Users/igor/projects/college/partners-desktop/.venv/bin/python
+rootdir: /Users/igor/projects/college/partners-desktop
+configfile: pyproject.toml
+plugins: cov-7.1.0
+collecting ... collected 18 items
+
+tests/test_discount.py::test_boundary_values_from_the_task[9999-0] PASSED [  5%]
+tests/test_discount.py::test_boundary_values_from_the_task[10000-5] PASSED [ 11%]
+tests/test_discount.py::test_boundary_values_from_the_task[49999-5] PASSED [ 16%]
+tests/test_discount.py::test_boundary_values_from_the_task[50000-10] PASSED [ 22%]
+tests/test_discount.py::test_boundary_values_from_the_task[300000-15] PASSED [ 27%]
+tests/test_discount.py::test_values_around_and_between_the_boundaries[0-0] PASSED [ 33%]
+...
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.12.13-final-0 _______________
+
+Name              Stmts   Miss Branch BrPart  Cover   Missing
+-------------------------------------------------------------
+app/discount.py       8      0      6      0   100%
+-------------------------------------------------------------
+TOTAL                 8      0      6      0   100%
+============================== 18 passed in 0.04s ==============================
+```
+<!-- /вывод -->
+
+В настоящих данных объёмы продаж малы (у каждого партнёра от 1 до 10 штук), поэтому в приложении, загруженном из файлов курса,
+скидка у всех партнёров 0 %; ступени 5, 10 и 15 % проверены юнит-тестами выше и тестами слоя запросов на партнёрах с добавленными
+отгрузками (см. задания «Разработка ядра бизнес-логики (Расчет скидки)» и «Интеграция с БД и агрегация данных»).
+
+### Материалы
+
+```bash
+uv run python scripts/console_run.py materials
+```
+
+Обычный расчёт, округление вверх и все причины `-1` (несуществующие типы продукции и материала, отрицательные параметры, количество
+0 и меньше нуля):
+
+<!-- вывод: результат-консоли-материалы.txt -->
+```console
+$ uv run python scripts/console_run.py materials
 Расчёт материалов: тип продукции, тип материала, количество, параметр 1, параметр 2
 обычный расчёт                   (1, 1, 10, 2.0, 3.0) -> 73
 округление вверх (73,08 -> 74)   (1, 2, 10, 2.0, 3.0) -> 74
@@ -55,24 +131,64 @@ $ uv run python scripts/console_demo.py materials
 количество равно нулю            (1, 1, 0, 2.0, 3.0) -> -1  (Количество продукции должно быть целым числом больше нуля.)
 количество меньше нуля           (1, 1, -4, 2.0, 3.0) -> -1  (Количество продукции должно быть целым числом больше нуля.)
 ```
+<!-- /вывод -->
 
-```console
-$ uv run pytest tests/test_discount.py tests/test_materials.py --cov=app.discount --cov=app.materials --cov-branch
-см. файлы результатов ниже; итог: 18 passed in 0.04s (скидка), 30 passed in 0.33s (материалы)
+```bash
+uv run pytest tests/test_materials.py -v --cov=app.materials --cov-branch --cov-report=term-missing
 ```
 
+<!-- вывод: результат-тестов-материалы.txt голова=14 хвост=9 -->
 ```console
-$ uv run ruff check . && uv run ruff format --check .
+$ uv run pytest tests/test_materials.py -v --cov=app.materials --cov-branch --cov-report=term-missing
+============================= test session starts ==============================
+platform darwin -- Python 3.12.13, pytest-9.2.0, pluggy-1.7.0 -- /Users/igor/projects/college/partners-desktop/.venv/bin/python
+rootdir: /Users/igor/projects/college/partners-desktop
+configfile: pyproject.toml
+plugins: cov-7.1.0
+collecting ... collected 30 items
+
+tests/test_materials.py::test_1_standard_calculation_with_known_result PASSED [  3%]
+tests/test_materials.py::test_2_fractional_result_is_rounded_strictly_up PASSED [  6%]
+tests/test_materials.py::test_2_even_a_tiny_fraction_goes_up PASSED      [ 10%]
+tests/test_materials.py::test_3_nonexistent_type_ids_return_minus_one PASSED [ 13%]
+tests/test_materials.py::test_4_negative_parameters_return_minus_one PASSED [ 16%]
+tests/test_materials.py::test_5_zero_or_negative_quantity_returns_minus_one PASSED [ 20%]
+...
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.12.13-final-0 _______________
+
+Name               Stmts   Miss Branch BrPart  Cover   Missing
+--------------------------------------------------------------
+app/materials.py      58      0     14      0   100%
+--------------------------------------------------------------
+TOTAL                 58      0     14      0   100%
+============================== 30 passed in 0.40s ==============================
+```
+<!-- /вывод -->
+
+Полный вывод — в [результат-тестов-материалы.txt](результат-тестов-материалы.txt).
+
+### Стиль кода
+
+<!-- вывод: результат-ruff.txt -->
+```console
+$ uv run ruff check .
 All checks passed!
-66 files already formatted
+
+$ uv run ruff format --check .
+71 files already formatted
 ```
+<!-- /вывод -->
 
 ## Результаты в этой папке
 
-- [результат-консоли-скидка.txt](результат-консоли-скидка.txt), [результат-консоли-материалы.txt](результат-консоли-материалы.txt) — консольная демонстрация;
-- [результат-тестов-скидка.txt](результат-тестов-скидка.txt), [результат-тестов-материалы.txt](результат-тестов-материалы.txt) — тесты с покрытием;
-- [результат-ruff.txt](результат-ruff.txt) — проверка стиля.
+- [результат-консоли-скидка.txt](результат-консоли-скидка.txt), [результат-консоли-материалы.txt](результат-консоли-материалы.txt) — консольный запуск обеих функций;
+- [результат-тестов-скидка.txt](результат-тестов-скидка.txt), [результат-тестов-материалы.txt](результат-тестов-материалы.txt) — полный вывод тестов с покрытием;
+- [результат-ruff.txt](результат-ruff.txt) — проверка стиля кода.
 
 ## Примечания
 
-Порядок входов метода материалов — как в задании про алгоритм (типы, количество, параметры); формула та же, что в записи «количество × параметр 1 × ...», так как умножение переставляется.
+- Порядок входов метода материалов — как в задании «Разработка ядра алгоритма расчета материалов» (идентификаторы типов, количество,
+  параметры); формула та же, что здесь записана через «количество × параметр 1 × …», потому что умножение переставляется.
+- Нулевой параметр в задании не описан: принят как неверный (параметры «положительные»), так же как `NaN`, бесконечность и нечисловые значения.
+- Отрицательный объём продаж (в базе `quantity > 0`, в данных его быть не может) трактуется как «меньше 10 000» и даёт 0 %.

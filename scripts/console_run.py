@@ -1,6 +1,6 @@
 """Консольный запуск ядра приложения без окон: скидка, партнёр со скидкой, материалы, история.
 
-Запуск:  PARTNERS_DSN=... uv run python scripts/console_demo.py discount|partner|materials|history
+Запуск:  PARTNERS_DSN=... uv run python scripts/console_run.py discount|partner|materials|history
 Нужна база с загруженными данными задания 68810 (scripts/dev_db.sh reset).
 """
 

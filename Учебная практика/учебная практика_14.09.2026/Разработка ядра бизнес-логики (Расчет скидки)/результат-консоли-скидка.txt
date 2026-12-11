@@ -1,4 +1,4 @@
-$ uv run python scripts/console_demo.py discount
+$ uv run python scripts/console_run.py discount
 Скидка по общему количеству проданных штук
   всего, шт. | скидка
            0 | 0 %

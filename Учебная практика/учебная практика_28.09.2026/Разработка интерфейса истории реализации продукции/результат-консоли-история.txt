@@ -1,4 +1,4 @@
-$ uv run python scripts/console_demo.py history
+$ uv run python scripts/console_run.py history
 История реализации партнёра № 4
 Наименование продукции               Кол-во, шт.  Дата             Сумма, руб.
 Монитор 27"                                   10  28.10.2023         182000.00

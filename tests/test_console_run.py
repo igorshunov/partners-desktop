@@ -2,16 +2,16 @@
 
 import pytest
 
-from scripts import console_demo
+from scripts import console_run
 
 
 @pytest.fixture(autouse=True)
 def keep_repository_log_clean(monkeypatch):
-    monkeypatch.setattr(console_demo, "setup_logging", lambda **_: None)
+    monkeypatch.setattr(console_run, "setup_logging", lambda **_: None)
 
 
 def run(argv, capsys):
-    assert console_demo.main(argv) == 0
+    assert console_run.main(argv) == 0
     return capsys.readouterr().out
 
 
@@ -51,10 +51,10 @@ def test_history_rows(real_db, capsys):
 
 def test_unavailable_database_is_reported(monkeypatch, capsys):
     monkeypatch.setenv("PARTNERS_DSN", "postgresql://partners@127.0.0.1:1/partners")
-    assert console_demo.main(["partner"]) == 1
+    assert console_run.main(["partner"]) == 1
     assert "Ошибка базы данных" in capsys.readouterr().err
 
 
 def test_unknown_command_is_refused():
     with pytest.raises(SystemExit):
-        console_demo.main(["nothing"])
+        console_run.main(["nothing"])

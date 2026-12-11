@@ -8,7 +8,7 @@
     <!-- вывод: имя-файла [голова=N] [хвост=M] -->
     <!-- /вывод -->
 render_all() подставляет настоящее содержимое файла результата (целиком или первые N и
-последние M строк). Запуск:  uv run python scripts/task_folders.py
+последние M строк). Запуск:  uv run python scripts/task_folders.py [README ...]
 """
 
 import re
@@ -92,15 +92,24 @@ def render_text(text: str, folder: Path) -> str:
 
 
 def readme_files() -> list[Path]:
-    return [ROOT / "README.md", *(folder / "README.md" for folder in all_task_folders().values())]
+    task_readmes = (folder / "README.md" for folder in all_task_folders().values())
+    return [ROOT / "README.md", ROOT / "data" / "README.md", *task_readmes]
 
 
-def render_all() -> list[Path]:
-    """Обновить все README; вернуть те, что изменились."""
+def render_all(only: list[Path] | None = None) -> list[Path]:
+    """Обновить README (все или только перечисленные); вернуть те, что изменились.
+
+    Если блок ссылается на несуществующий файл результата, этот README пропускается с
+    предупреждением, остальные обновляются.
+    """
     changed = []
-    for readme in readme_files():
+    for readme in only or readme_files():
         old = readme.read_text(encoding="utf-8")
-        new = render_text(old, readme.parent)
+        try:
+            new = render_text(old, readme.parent)
+        except FileNotFoundError as error:
+            print(f"Пропущен {readme.parent.name}: нет файла {error.filename}", file=sys.stderr)
+            continue
         if new != old:
             readme.write_text(new, encoding="utf-8")
             changed.append(readme)
@@ -108,6 +117,6 @@ def render_all() -> list[Path]:
 
 
 if __name__ == "__main__":
-    updated = render_all()
+    updated = render_all([Path(name).resolve() for name in sys.argv[1:]] or None)
     print(f"README с обновлённым выводом: {len(updated)}")
     sys.exit(0)

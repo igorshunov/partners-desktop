@@ -1,0 +1,2 @@
+$ uv run python scripts/build_er.py
+ER-диаграмма: таблиц 6, связей 4 -> docs/er.pdf

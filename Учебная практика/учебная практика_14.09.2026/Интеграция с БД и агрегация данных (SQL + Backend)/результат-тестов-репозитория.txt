@@ -50,4 +50,4 @@ tests/test_repository.py::test_history_of_unknown_or_silent_partner_is_empty PAS
 tests/test_repository.py::test_reference_lists PASSED                    [ 97%]
 tests/test_repository.py::test_unavailable_database_raises_a_readable_error PASSED [100%]
 
-============================== 43 passed in 1.22s ==============================
+============================== 43 passed in 1.06s ==============================
