@@ -97,7 +97,7 @@ tests/test_ui.py::test_history_window_reports_a_database_outage_on_reload PASSED
 tests/test_ui.py::test_missing_logo_file_gives_an_empty_pixmap PASSED    [ 98%]
 tests/test_ui.py::test_recorder_can_capture_a_picture_of_the_message PASSED [100%]
 
-============================== 58 passed in 2.10s ==============================
+============================== 58 passed in 1.90s ==============================
 ```
 <!-- /вывод -->
 
@@ -107,7 +107,7 @@ tests/test_ui.py::test_recorder_can_capture_a_picture_of_the_message PASSED [100
 <!-- вывод: ../../../docs/proofs/результат-сценария.txt голова=2 хвост=22 -->
 ```console
 $ uv run python scripts/screenshots.py
-Сценарий offscreen: схема scenario_432c3c49f8, журнал app.log
+Сценарий offscreen: схема scenario_a9fdd781a1, журнал app.log
 ...
 Шаг 11. Калькулятор материалов: результат и обработка -1
   [ок] заголовок окна калькулятора

@@ -65,4 +65,4 @@ tests/test_ui.py::test_history_window_reports_a_database_outage_on_reload PASSED
 tests/test_ui.py::test_missing_logo_file_gives_an_empty_pixmap PASSED    [ 98%]
 tests/test_ui.py::test_recorder_can_capture_a_picture_of_the_message PASSED [100%]
 
-============================== 58 passed in 2.10s ==============================
+============================== 58 passed in 1.90s ==============================

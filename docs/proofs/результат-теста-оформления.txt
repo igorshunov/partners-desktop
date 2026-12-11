@@ -11,4 +11,4 @@ tests/test_style_guide.py::test_card_frame_and_offsets_in_the_application_match_
 tests/test_style_guide.py::test_card_text_sizes_and_lines_follow_the_guide PASSED [ 75%]
 tests/test_style_guide.py::test_gap_between_cards_in_the_window_matches_the_guide PASSED [100%]
 
-============================== 4 passed in 0.24s ===============================
+============================== 4 passed in 0.23s ===============================
