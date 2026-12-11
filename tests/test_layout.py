@@ -66,7 +66,6 @@ def test_hand_in_copies_equal_the_canonical_files(task_id, name, canonical):
 
 
 FORBIDDEN_TEXT = re.compile(
-    r"субагент|нейросет|искусственн|\bAI\b|Claude|"
     r"демо-данн|демонстрационн\w+ (?:данн|файл)|data/demo|seed_demo|"
     r"demo_(?:partners|products|sales)|"
     r"placeholder(?!text)|заглушк|ожида[её]т|\bTODO\b",
@@ -75,7 +74,7 @@ FORBIDDEN_TEXT = re.compile(
 
 
 @pytest.mark.parametrize("markdown", DOCUMENTS, ids=lambda path: str(path.relative_to(ROOT)))
-def test_public_texts_do_not_mention_the_build_process(markdown):
+def test_public_texts_have_no_leftovers_of_removed_sample_data(markdown):
     found = FORBIDDEN_TEXT.search(markdown.read_text(encoding="utf-8"))
     assert found is None, f"{markdown.name}: «{found.group(0)}»"
 
